@@ -13,7 +13,8 @@ Ahmed wants a cheap home for his own services and tools, starting with a Notion-
 2. Claude Code and claude.ai can search, read, create and update pages through the built-in MCP server.
 3. Everything hosted is backed up off-site. At most about 1 minute of data is lost if the server disappears.
 4. Around EUR 4 to 5 a month before VAT.
-5. A second app can be added without redesigning anything.
+5. The server is managed from this repository: merging to `main` is how it changes.
+6. A second app can be added without redesigning anything.
 
 ## Non-goals
 
@@ -38,13 +39,16 @@ Ahmed wants a cheap home for his own services and tools, starting with a Notion-
 
 Backup tool: Barman's cloud scripts (Ahmed's suggestion) over pgBackRest. Same data loss. CloudNativePG uses Barman, which keeps a later move to Kubernetes open. Given up: incremental backups and encryption before upload.
 
+GitOps tool: `ansible-pull`, which covers the whole server with one tool. Rejected: doco-cd (containers only, so the OS would still need Ansible) and k3s with Flux (memory and upkeep).
+
 ## Decided
 
 - Docker Compose on one VPS: OVH VPS-1, 2 vCPU, 4 GB RAM, 40 GB disk. Resize when memory runs short.
 - One PostgreSQL shared by all apps.
 - Barman cloud scripts to a Backblaze B2 bucket with versioning and Object Lock, 14 days.
 - Files go to Postgres or to object storage. No restic until an app needs it.
-- Login and 2FA required, no anonymous reading, updates applied automatically every day.
+- Login and 2FA required, no anonymous reading, updates applied automatically.
+- The server pulls its configuration from this repository with `ansible-pull`.
 - A new repository for this.
 
 ## Design
@@ -60,17 +64,26 @@ Backup tool: Barman's cloud scripts (Ahmed's suggestion) over pgBackRest. Same d
 ### Server
 
 - Ordered by hand in an EU location. Debian stable **(Claude's call)**.
-- Configured by one re-runnable Ansible playbook, run from the workstation **(Claude's call)**.
 - SSH with keys only. Open ports: 22, 80, 443. Docker bypasses host firewall rules for published ports, so only the reverse proxy publishes any.
 - Operating system security updates install automatically and reboot at night when required.
+
+### GitOps
+
+- One Ansible playbook describes the whole server: system packages, SSH, firewall, Docker, the Compose stack, timers and alerts. The server runs it on itself with `ansible-pull`.
+- Every 5 minutes it checks `main` and applies a new commit. Once an hour it applies the playbook even without a new commit, which reverts manual changes and retries a failed run.
+- The server reads the repository with a read-only deploy key. GitHub holds no login to the server.
+- Anyone who can push to `main` controls the server, so the GitHub account needs strong 2FA.
+- **Bootstrap, by hand, once per server:** install Ansible, place the age key and the deploy key, run `ansible-pull` the first time.
+- **An empty database is never created silently.** On a server without Postgres data, the playbook stops until told either to start fresh or to restore. Otherwise a rebuilt server would come up with an empty wiki.
+- **Not managed by the loop:** ordering the VPS; DNS and the B2 bucket, which are Pulumi run from the workstation; settings made inside Wiki.js, which live in its database and are backed up with it.
 
 ### Containers
 
 | Container | Role |
 |---|---|
 | Caddy | HTTPS certificates and routing; the only published ports |
-| Wiki.js | `ghcr.io/requarks/wiki:3`; reachable only through Caddy |
-| PostgreSQL 18 | Custom image: the official one plus `barman-cli-cloud`; never published |
+| Wiki.js | `ghcr.io/requarks/wiki`, exact version pinned; reachable only through Caddy |
+| PostgreSQL 18 | Custom image built on the server: the official one, version pinned, plus `barman-cli-cloud`; never published |
 
 - Each app has its own database and role in the shared Postgres. No app uses the superuser.
 - Wiki.js needs the `ltree` and `pg_trgm` extensions, created ahead of time if its role may not create them.
@@ -105,17 +118,18 @@ Backup tool: Barman's cloud scripts (Ahmed's suggestion) over pgBackRest. Same d
 
 ### Updates
 
-- A daily job dumps each app's database, pulls the newest Wiki.js 3.x and Caddy images, rebuilds the Postgres image on the latest 18.x, and restarts what changed.
-- It then checks that the wiki answers, and alerts if not. Ahmed decides whether to roll back **(Claude's call)**: pin the previous image and, if the schema changed, restore that app's dump, which loses its edits since the update. Restoring the shared Postgres to a point in time would rewind every app, so it is kept for losing the server or the database.
-- Major versions are changed by hand.
+- Image versions are pinned in Git. Renovate opens a pull request for each newer version and merges minor and patch releases itself once the repository's checks pass. Major versions wait for Ahmed.
+- Renovate runs as a GitHub workflow every 3 hours **(Claude's call)**: hourly runs could use up the free Actions minutes of a private repository.
+- Before the playbook changes an app's image, it dumps that app's database. Afterwards it checks that the app answers, and alerts if not.
+- Ahmed decides whether to roll back **(Claude's call)**: revert the version in Git and, if the schema changed, restore that app's dump, which loses its edits since the update. Restoring the shared Postgres to a point in time would rewind every app, so it is kept for losing the server or the database.
 
 ### Alerts
 
-An external heartbeat service (Healthchecks.io free tier) emails Ahmed when an expected ping does not arrive **(Claude's call)**. Pings: log archiving healthy (every few minutes), daily backup, weekly restore check, daily update. Disk usage is part of the first, because failed archiving makes Postgres keep its log until the disk fills.
+An external heartbeat service (Healthchecks.io free tier) emails Ahmed when an expected ping does not arrive **(Claude's call)**. Pings: log archiving healthy (every few minutes), daily backup, weekly restore check, successful playbook run. Disk usage is part of the first, because failed archiving makes Postgres keep its log until the disk fills.
 
 ### DNS
 
-The `wiki` record is managed by a small Pulumi stack in this repository, which looks up the existing Route 53 zone. The `personal-website` stack keeps the records it has **(Claude's call)**.
+The `wiki` record and the B2 bucket are managed by a small Pulumi stack in this repository. It looks up the existing Route 53 zone. The `personal-website` stack keeps the records it has **(Claude's call)**.
 
 ### Rule for adding an app
 
@@ -136,7 +150,9 @@ n8n fits 1 with its binary data mode set to `database`. Its encryption key goes 
 5. The server's B2 key fails to delete a locked backup version, and a backup hidden and overwritten with that key is recovered by following the runbook.
 6. The weekly restore check has passed, and stopping the log archiving triggers an email.
 7. The manual rebuild has been done once by following the runbook.
+8. A merged change reaches the server without anyone logging in, and a manual change to a managed file is reverted within the hour.
+9. A Renovate update is merged and deployed without anyone's help.
 
 ## Left to the builder
 
-Script languages, file layout, Caddy configuration, Postgres tuning for 4 GB, timer schedules, how the B2 bucket is created, and how the checks are written.
+Script languages, file layout, Caddy configuration, Postgres tuning for 4 GB, timer schedules, the repository's checks, and how the checks are written.

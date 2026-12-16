@@ -40,3 +40,9 @@
 
 - Decision: the OVH server follows what this repository says. Decided by: Ahmed. The tool is still to choose.
 - Replaces in the draft: Ansible run by hand from the workstation, and a daily job pulling the newest image tags.
+
+## ansible-pull as the GitOps tool (2026-12-16)
+
+- Decision: the server applies this repository to itself with `ansible-pull`. Decided by: Ahmed.
+- Why: one tool covers the operating system and the containers.
+- Rejected: doco-cd (containers only); k3s with Flux (memory and upkeep).
