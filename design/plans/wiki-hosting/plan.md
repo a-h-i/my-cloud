@@ -6,7 +6,7 @@
 
 **Architecture:** `ansible-pull` applies one playbook to the server it runs on. Docker Compose runs Caddy, Wiki.js and a shared PostgreSQL whose image carries Barman's cloud scripts and ships its log to a locked Backblaze B2 bucket. Pulumi, run from the workstation, owns the bucket, its keys and the DNS record.
 
-**Tech Stack:** Fedora 44, Ansible, Docker (`moby-engine`, `docker-compose`), PostgreSQL 18, Barman 3.21, Caddy 2, Wiki.js 3.10, Pulumi (TypeScript), SOPS with age, mise, bats, Renovate.
+**Tech Stack:** Fedora 45, Ansible, Docker (`moby-engine`, `docker-compose`), PostgreSQL 18, Barman 3.21, Caddy 2, Wiki.js 3.10, Pulumi (TypeScript), SOPS with age, mise, bats, Renovate.
 
 **Spec:** `design/plans/wiki-hosting/design.md`
 
@@ -34,7 +34,7 @@
 
 | Before task | What |
 |---|---|
-| 1 | Run `age-keygen` for a new personal key and save it in the password manager. The key now in `~/.config/sops/age/keys.txt` is in `apadua-gitops`, so this plan doesn't use it. |
+| 1 | Run `age-keygen -o ~/.config/sops/age/my-cloud.txt` for a new personal key and save the file's content in the password manager. The key now in `~/.config/sops/age/keys.txt` is in `apadua-gitops`, so this plan doesn't use it. |
 | 3 | A Backblaze account **created in the EU Central region** (the region is fixed at sign-up), its master key, and an AWS access key limited to the `ahm3dhisham.com` zone |
 | 6 | A Healthchecks.io account and its ping key |
 | 8 | The Renovate GitHub App from autark8s installed on `my-cloud`, and its private key |
@@ -75,7 +75,7 @@ Pull requests: Tasks 1-3 (backups proven), 4-7 (the server), 8 (Renovate), 9-10 
 - [ ] **Step 2:** `bats tests/check-recipients.bats`. Expected: 4 failures, command not found.
 - [ ] **Step 3:** Generate the server's age key; save it in the password manager. Write `.sops.yaml` with the two rules from Global Constraints, and `scripts/check-recipients`, which reads the expected keys from `.sops.yaml` and the actual ones from each tracked `*.sops.*` file. Everything under `secrets/` is admin.
 - [ ] **Step 4:** `bats tests/check-recipients.bats`. Expected: 4 passes.
-- [ ] **Step 5:** Write `scripts/check`: shellcheck, hadolint, ansible-lint, actionlint, `docker compose config -q`, `check-recipients` and bats, each skipped when its files don't exist yet. `check.yaml` runs it on pull requests, with actions pinned by SHA.
+- [ ] **Step 5:** Set `SOPS_AGE_KEY_FILE` to `~/.config/sops/age/my-cloud.txt` in `mise.toml`. Write `scripts/check`: shellcheck, hadolint, ansible-lint, actionlint, `docker compose config -q`, `check-recipients` and bats, each skipped when its files don't exist yet. `check.yaml` runs it on pull requests, with actions pinned by SHA.
 - [ ] **Step 6:** `mise run check`. Expected: exit 0. Commit: `chore: add checks and encrypted secrets`.
 
 ### Task 2: Postgres image that backs up and restores
@@ -138,7 +138,7 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 - Test: `tests/vm/base.bats`
 
 **Interfaces:**
-- Produces: `ansible/vars.yml` with `fedora_release: 44`, `wiki_host`, `backup_server_name: cloud-1`, `apps: [wiki]`; `tests/vm/apply [ANSIBLE_ARGS]`, which copies the working tree into a fresh Fedora 44 Cloud VM (2 vCPU, 4 GB, libvirt) and runs the playbook there against the test bucket. `site.yml` loads `ansible/secrets.sops.yaml` with `community.sops.load_vars`, or the file in `secrets_file`.
+- Produces: `ansible/vars.yml` with `fedora_release: 45`, `wiki_host`, `backup_server_name: cloud-1`, `apps: [wiki]`; `tests/vm/apply [ANSIBLE_ARGS]`, which copies the working tree into a fresh Fedora Cloud VM (2 vCPU, 4 GB, libvirt; release 45, or 44 with `tests/vm/up 44`) and runs the playbook there against the test bucket. `site.yml` loads `ansible/secrets.sops.yaml` with `community.sops.load_vars`, or the file in `secrets_file`.
 
 - [ ] **Step 1: Write the failing tests** in `tests/vm/base.bats`:
   - `a second run changes nothing`: the recap says `changed=0`
@@ -148,8 +148,8 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
   - `only ssh, http and https are open in firewalld`
 - [ ] **Step 2:** `tests/vm/up && bats tests/vm/base.bats`. Expected: failures.
 - [ ] **Step 3:** Write the `base` role: packages `moby-engine`, `docker-compose`, `docker-buildx`, `age`, `ansible`, `dnf5-plugin-automatic` from Fedora; `sops` 3.13.3 from its GitHub release, checked against the published checksums; an sshd drop-in validated with `sshd -t`; firewalld; `dnf5-automatic.timer` at 03:00 UTC; Docker enabled, with logs capped at 3 files of 10 MB per container.
-- [ ] **Step 4:** Add the release upgrade as the playbook's last task: when the running release is lower than `fedora_release`, `dnf5 system-upgrade download` to it and reboot into the upgrade. Skipping a release, or a lower number, fails with a message.
-- [ ] **Step 5:** `bats tests/vm/base.bats`. Expected: passes. Then apply once with `-e fedora_release=45`. Expected: the VM comes back on Fedora 45 and the tests still pass.
+- [ ] **Step 4:** Add the release upgrade as the playbook's first task: when the running release is lower than `fedora_release`, `dnf5 system-upgrade download` to it and reboot into the upgrade, which ends that run. Skipping a release, or a lower number, fails with a message.
+- [ ] **Step 5:** `bats tests/vm/base.bats`. Expected: passes. Then `tests/vm/up 44` and apply twice. Expected: the first run brings the VM back on Fedora 45, the second sets it up, and the tests pass.
 - [ ] **Step 6:** Commit: `feat(server): set up Fedora with automatic updates and reboots`.
 
 ### Task 5: The wiki stack
@@ -211,7 +211,7 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 - Test: `tests/my-cloud-apply.bats`, `tests/vm/gitops.bats`
 
 **Interfaces:**
-- Produces: `my-cloud-apply [ANSIBLE_ARGS]`, run every 5 minutes under a lock. It compares `main` on GitHub with `/var/lib/my-cloud/applied`, the last commit that succeeded. It runs `ansible-pull --clean` through `with-ping apply` when they differ or the last success is over 55 minutes old. `scripts/bootstrap HOST [ANSIBLE_ARGS]`, run from the workstation, installs Ansible, git, age and sops, places the two keys and runs the first apply.
+- Produces: `my-cloud-apply [ANSIBLE_ARGS]`, run every 5 minutes under a lock. It compares `main` on GitHub with `/var/lib/my-cloud/applied`, the last commit that succeeded. It runs `ansible-pull --clean` through `with-ping apply` when they differ or the last success is over 55 minutes old. `scripts/bootstrap HOST [ANSIBLE_ARGS]`, run from the workstation, installs Ansible, git, age and sops, places the two keys and runs the first apply. When that run ends in a release upgrade, it waits for the server to come back and applies again with the same arguments.
 
 - [ ] **Step 1: Write the failing tests.** `my-cloud-apply.bats`, with stub `git` and `ansible-pull`:
   - `nothing new within the hour does not run Ansible`
@@ -247,7 +247,7 @@ A merge waits for the Renovate run after the checks pass, so a wiki release reac
 - Modify: `infra/Pulumi.production.yaml` (`serverIpv4`)
 
 - [ ] **Step 1:** Set `serverIpv4`, run `pulumi up`. Expected: one record created. `dig +short wiki.ahm3dhisham.com` returns the address.
-- [ ] **Step 2:** Add the server's read-only deploy key to GitHub, then `scripts/bootstrap HOST -e database_init=fresh`. Expected: `https://wiki.ahm3dhisham.com/_ready` returns 200 with a valid certificate.
+- [ ] **Step 2:** Add the server's read-only deploy key to GitHub, then `scripts/bootstrap HOST -e database_init=fresh`. Expected: the server upgrades from 44 to 45 first, then `https://wiki.ahm3dhisham.com/_ready` returns 200 with a valid certificate.
 - [ ] **Step 3:** Set in the admin area, and record in `wiki-settings.md`: Trust X-Forwarded-* on; self-registration off; guests group without read access; 2FA required on every group; API, personal tokens and MCP on, with the asset and destructive MCP tools off; a normal account for daily and AI use.
 - [ ] **Step 4:** Check signed out: the home page shows only the login, a known page's URL and `/_mcp` without a token reveal nothing. Check that an account without 2FA is stopped at setup.
 - [ ] **Step 5:** Connect Claude Code with `claude mcp add --transport http wiki https://wiki.ahm3dhisham.com/_mcp` and a token limited to MCP and page read/write, and claude.ai as a custom connector. From each: find, create and update a page.

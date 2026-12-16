@@ -62,3 +62,9 @@
 - Decision: the server runs Fedora, updates itself and restarts by itself. Decided by: Ahmed.
 - Replaces in the draft: Debian stable.
 - Cost (raised by Claude): a release is supported for about 13 months and OVH's newest image, Fedora 44, ends in May 2027, so a release upgrade is due at least once a year. It is triggered by a merge (Claude's proposal).
+
+## Start on Fedora 45 (2026-12-16)
+
+- Decision: `fedora_release` is 45 from the first run; the server upgrades itself from OVH's Fedora 44 image. Decided by: Ahmed.
+- Why: support until 2027-12-08 instead of May 2027, and the upgrade is proven before there is data.
+- Later releases still wait for a merge.
