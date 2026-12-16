@@ -35,3 +35,8 @@
 
 - Decision: each plan has its own folder, `design/plans/<plan>/`, committed to the repository. Decided by: Ahmed.
 - Rejected: an untracked `.planning/` folder.
+
+## The server is managed with GitOps from this repository (2026-12-16)
+
+- Decision: the OVH server follows what this repository says. Decided by: Ahmed. The tool is still to choose.
+- Replaces in the draft: Ansible run by hand from the workstation, and a daily job pulling the newest image tags.
