@@ -47,6 +47,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 - One PostgreSQL shared by all apps.
 - Barman cloud scripts to a Backblaze B2 bucket with versioning and Object Lock, 14 days.
 - Files go to Postgres or to object storage. No restic until an app needs it.
+- All secrets are in this repository, encrypted with SOPS.
 - Login and 2FA required, no anonymous reading, updates applied automatically.
 - The server pulls its configuration from this repository with `ansible-pull`.
 - A new repository for this.
@@ -57,8 +58,15 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 
 - This repository, `my-cloud`, pushed to a new private GitHub repository `a-h-i/my-cloud`. It has one empty commit and no remote today.
 - It holds the host setup, the Compose files, the backup and restore scripts, the DNS record and the runbooks.
-- Secrets the running server needs are committed encrypted, with SOPS and age. The server's age key is also kept in Ahmed's password manager **(Claude's call)**.
-- Admin credentials are never committed, even encrypted, and never reach the server, because the server can decrypt what is in the repository: the B2 master key, a B2 recovery key, AWS, Pulumi and GitHub. They live in the password manager.
+- All secrets are committed to this repository, encrypted with SOPS and age, in two groups:
+
+  | Group | Holds | Can be decrypted by |
+  |---|---|---|
+  | Server | what the running server needs: database passwords, its limited B2 key, alert URLs | the server's key and Ahmed's key |
+  | Admin | B2 master and recovery keys, AWS, Pulumi | Ahmed's key only |
+
+- The server pulls the whole repository, so an admin secret it could decrypt would let a compromised server delete its own backups. A repository check fails when an admin file lists the server's key.
+- Outside the repository, in the password manager: Ahmed's age key and his GitHub login, which are needed to read the repository at all.
 - Pulumi state is in Pulumi Cloud, as for `personal-website` **(Claude's call)**.
 
 ### Server
@@ -73,7 +81,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 - Every 5 minutes it checks `main` and applies a new commit. Once an hour it applies the playbook even without a new commit, which reverts manual changes and retries a failed run.
 - The server reads the repository with a read-only deploy key. GitHub holds no login to the server.
 - Anyone who can push to `main` controls the server, so the GitHub account needs strong 2FA.
-- **Bootstrap, by hand, once per server:** install Ansible, place the age key and the deploy key, run `ansible-pull` the first time.
+- **Bootstrap, by hand, once per server:** install Ansible, place the server's age key and the deploy key, run `ansible-pull` the first time.
 - **An empty database is never created silently.** On a server without Postgres data, the playbook stops until told either to start fresh or to restore. Otherwise a rebuilt server would come up with an empty wiki.
 - **Not managed by the loop:** ordering the VPS; DNS and the B2 bucket, which are Pulumi run from the workstation; settings made inside Wiki.js, which live in its database and are backed up with it.
 

@@ -46,3 +46,9 @@
 - Decision: the server applies this repository to itself with `ansible-pull`. Decided by: Ahmed.
 - Why: one tool covers the operating system and the containers.
 - Rejected: doco-cd (containers only); k3s with Flux (memory and upkeep).
+
+## All secrets in the repository with SOPS (2026-12-16)
+
+- Decision: every secret is committed, encrypted with SOPS. Decided by: Ahmed.
+- How: admin secrets are encrypted to Ahmed's age key only, server secrets to both keys (Claude's proposal), so a compromised server can't read the credentials that could delete its backups.
+- Replaces in the draft: admin credentials kept only in the password manager.
