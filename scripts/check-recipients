@@ -1,0 +1,43 @@
+#!/usr/bin/env bash
+# check-recipients [ROOT]: every *.sops.* file is encrypted, and only to the keys allowed to read it.
+set -euo pipefail
+
+cd "${1:-$(git rev-parse --show-toplevel)}"
+
+# The public key named $1 in .sops.yaml.
+key() { sed -nE "s/^  $1: &$1 (age1[a-z0-9]+)$/\1/p" .sops.yaml; }
+
+status=0
+problem() {
+  echo "$1: $2"
+  status=1
+}
+
+mapfile -t files < <(git ls-files --cached --others --exclude-standard -- '*.sops.*' ':!.sops.yaml')
+[ "${#files[@]}" -gt 0 ] || exit 0
+
+ahmed=$(key ahmed)
+server=$(key server)
+if [ -z "$ahmed" ] || [ -z "$server" ]; then
+  echo ".sops.yaml: no ahmed or server key"
+  exit 1
+fi
+
+for file in "${files[@]}"; do
+  if [[ "$(sops filestatus "$file" 2>/dev/null)" != *'"encrypted":true'* ]]; then
+    problem "$file" "not encrypted"
+    continue
+  fi
+  recipients=$(grep -oE 'recipient["=: ]+age1[a-z0-9]+' "$file" | grep -oE 'age1[a-z0-9]+' | sort -u)
+  grep -qxF "$ahmed" <<<"$recipients" || problem "$file" "not encrypted to Ahmed's key"
+  while read -r recipient; do
+    case "$recipient" in
+      "$ahmed") ;;
+      "$server")
+        case "$file" in secrets/*) problem "$file" "encrypted to the server key" ;; esac
+        ;;
+      *) problem "$file" "encrypted to an unknown key $recipient" ;;
+    esac
+  done <<<"$recipients"
+done
+exit "$status"
