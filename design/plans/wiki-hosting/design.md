@@ -43,6 +43,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 
 ## Decided
 
+- Fedora, with automatic updates and reboots.
 - Docker Compose on one VPS: OVH VPS-1, 2 vCPU, 4 GB RAM, 40 GB disk. Resize when memory runs short.
 - One PostgreSQL shared by all apps.
 - Barman cloud scripts to a Backblaze B2 bucket with versioning and Object Lock, 14 days.
@@ -71,9 +72,10 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 
 ### Server
 
-- Ordered by hand in an EU location. Debian stable **(Claude's call)**.
+- Ordered by hand in an EU location. Runs Fedora Server, starting from OVH's Fedora 44 image. SELinux stays enforcing.
 - SSH with keys only. Open ports: 22, 80, 443. Docker bypasses host firewall rules for published ports, so only the reverse proxy publishes any.
-- Operating system security updates install automatically and reboot at night when required.
+- All package updates install every night with `dnf5-automatic`, and the server reboots itself when an update needs it. Every container comes back on its own after a reboot.
+- Those updates never move to the next Fedora release, and each release gets updates for about 13 months. The release number is therefore set in Git: merging a higher number makes the server upgrade itself and reboot. Renovate proposes it, Ahmed merges it, and an alert starts 60 days before support ends.
 
 ### GitOps
 

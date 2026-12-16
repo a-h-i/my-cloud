@@ -56,3 +56,9 @@
 ## Design approved (2026-12-16)
 
 - Decision: `design.md` is approved, including the calls marked as Claude's. Decided by: Ahmed.
+
+## Fedora with automatic updates and reboots (2026-12-16)
+
+- Decision: the server runs Fedora, updates itself and restarts by itself. Decided by: Ahmed.
+- Replaces in the draft: Debian stable.
+- Cost (raised by Claude): a release is supported for about 13 months and OVH's newest image, Fedora 44, ends in May 2027, so a release upgrade is due at least once a year. It is triggered by a merge (Claude's proposal).
