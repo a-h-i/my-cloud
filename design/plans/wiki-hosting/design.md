@@ -1,6 +1,6 @@
 # Personal cloud, first version: Wiki.js on one VPS
 
-Status: draft, awaiting Ahmed's approval. 2026-12-16.
+Status: approved by Ahmed, 2026-12-16.
 Items marked **(Claude's call)** were filled in by Claude and not discussed; correct any of them.
 
 ## Intent

@@ -52,3 +52,7 @@
 - Decision: every secret is committed, encrypted with SOPS. Decided by: Ahmed.
 - How: admin secrets are encrypted to Ahmed's age key only, server secrets to both keys (Claude's proposal), so a compromised server can't read the credentials that could delete its backups.
 - Replaces in the draft: admin credentials kept only in the password manager.
+
+## Design approved (2026-12-16)
+
+- Decision: `design.md` is approved, including the calls marked as Claude's. Decided by: Ahmed.
