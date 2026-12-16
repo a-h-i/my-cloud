@@ -1,0 +1,139 @@
+# Personal cloud, first version: Wiki.js on one VPS
+
+Status: draft, awaiting Ahmed's approval. 2026-12-16.
+Items marked **(Claude's call)** were filled in by Claude and not discussed; correct any of them.
+
+## Intent
+
+Ahmed wants a cheap home for his own services and tools, starting with a Notion-style wiki that is open source and that AI assistants can read and write over MCP. Later services are decided as needs arise (project planning and n8n were named).
+
+## Goals
+
+1. Wiki.js 3.x at `https://wiki.ahm3dhisham.com`, reachable from the internet.
+2. Claude Code and claude.ai can search, read, create and update pages through the built-in MCP server.
+3. Everything hosted is backed up off-site. At most about 1 minute of data is lost if the server disappears.
+4. Around EUR 4 to 5 a month before VAT.
+5. A second app can be added without redesigning anything.
+
+## Non-goals
+
+- High availability or fast recovery. Hours of downtime during a rebuild are fine.
+- Installing n8n or a planning tool now.
+- Kubernetes, a hosting panel (Coolify, Dokploy), a metrics stack, single sign-on.
+
+## Anti-goals
+
+- A backup nobody has restored.
+- A compromised server being able to destroy its own backups.
+- The wiki holding the only copy of the instructions for rebuilding the wiki.
+- A public instance that falls behind on security releases. Wiki.js published 12 advisories on 2026-12-15, 6 of them high severity.
+
+## Approaches considered
+
+| | Trade-off | Outcome |
+|---|---|---|
+| 1. Docker Compose, shared Postgres, log shipping to object storage | Least to run; apps must keep state in Postgres or object storage | **Picked** |
+| 2. Compose on ZFS, snapshots replicated every minute to a second VPS | Covers any app; needs a second server | Rejected: cost and upkeep |
+| 3. Single-node k3s, Flux, CloudNativePG | Familiar GitOps; more memory and upkeep | Rejected: too much for a few apps |
+
+Backup tool: Barman's cloud scripts (Ahmed's suggestion) over pgBackRest. Same data loss. CloudNativePG uses Barman, which keeps a later move to Kubernetes open. Given up: incremental backups and encryption before upload.
+
+## Decided
+
+- Docker Compose on one VPS: OVH VPS-1, 2 vCPU, 4 GB RAM, 40 GB disk. Resize when memory runs short.
+- One PostgreSQL shared by all apps.
+- Barman cloud scripts to a Backblaze B2 bucket with versioning and Object Lock, 14 days.
+- Files go to Postgres or to object storage. No restic until an app needs it.
+- Login and 2FA required, no anonymous reading, updates applied automatically every day.
+- A new repository for this.
+
+## Design
+
+### Repository
+
+- This repository, `my-cloud`, pushed to a new private GitHub repository `a-h-i/my-cloud`. It has one empty commit and no remote today.
+- It holds the host setup, the Compose files, the backup and restore scripts, the DNS record and the runbooks.
+- Secrets are committed only encrypted, with SOPS and age. The age key is kept in Ahmed's password manager and on the server **(Claude's call)**.
+
+### Server
+
+- Ordered by hand in an EU location. Debian stable **(Claude's call)**.
+- Configured by one re-runnable Ansible playbook, run from the workstation **(Claude's call)**.
+- SSH with keys only. Open ports: 22, 80, 443. Docker bypasses host firewall rules for published ports, so only the reverse proxy publishes any.
+- Operating system security updates install automatically and reboot at night when required.
+
+### Containers
+
+| Container | Role |
+|---|---|
+| Caddy | HTTPS certificates and routing; the only published ports |
+| Wiki.js | `ghcr.io/requarks/wiki:3`; reachable only through Caddy |
+| PostgreSQL 18 | Custom image: the official one plus `barman-cli-cloud`; never published |
+
+- Each app has its own database and role in the shared Postgres. No app uses the superuser.
+- Wiki.js needs the `ltree` and `pg_trgm` extensions, created ahead of time if its role may not create them.
+- Wiki.js pages and uploads are stored in Postgres (checked in the 3.10.0 source). Its data directory is a cache and is not backed up. No Git or disk storage target is enabled.
+
+### Wiki access
+
+- Local accounts with self-registration off. 2FA is enforced at group level. The guests group has no read permission.
+- "Trust X-Forwarded-* Proxy Headers" is on, since Caddy sits in front.
+- MCP is enabled, with its move, delete and upload tools left off (the default).
+- Claude Code uses a personal access token limited to the MCP scope and page read/write. claude.ai uses the built-in OAuth.
+- AI access goes through a normal account, not the administrator **(Claude's call)**.
+- No outgoing email. A lost login is recovered from the server **(Claude's call)**.
+
+### Backups
+
+- **Continuous:** Postgres archives its log with `barman-cloud-wal-archive`, compressed, with `archive_timeout` at 60 seconds.
+- **Daily:** one full backup with `barman-cloud-backup`, compressed.
+- **Location:** B2, EU region, a separate provider from the server.
+- **Protection:** default Object Lock retention of 14 days in governance mode. The server's key cannot delete file versions or bypass the lock.
+- **Expiry:** a bucket lifecycle rule removes objects after the lock ends, at about 16 days, so the server never deletes anything. If backups stop, this rule eventually removes the old ones, which is why alerts are required.
+- **Encryption:** B2's server-side encryption with keys managed by Backblaze **(Claude's call)**. A customer-held key is possible, but losing it loses every backup.
+- **After a restore:** the rebuilt server archives under a new Barman server name, so two histories never mix.
+- **B2 compatibility:** Barman does not support quirks specific to non-AWS storage. Backup, log archiving and restore against B2, with the lock on, are proven before anything else is built. If that fails, use pgBackRest with the same bucket and targets.
+
+### Restore checks
+
+- **Weekly, automatic:** restore the latest backup into a throwaway container, replay the log, check that the wiki's pages are there and that the newest data is recent.
+- **Once before real use, by hand:** rebuild from nothing on another machine, using only the repository, the password manager and B2.
+- The rebuild runbook lives in the repository, never only in the wiki.
+
+### Updates
+
+- A daily job records a Postgres restore point, pulls the newest Wiki.js 3.x and Caddy images, rebuilds the Postgres image on the latest 18.x, and restarts what changed.
+- It then checks that the wiki answers, and alerts if not. Rolling back means pinning the previous image and, if the database schema changed, restoring to the restore point.
+- Major versions are changed by hand.
+
+### Alerts
+
+An external heartbeat service (Healthchecks.io free tier) emails Ahmed when an expected ping does not arrive **(Claude's call)**. Pings: log archiving healthy (every few minutes), daily backup, weekly restore check, daily update. Disk usage is part of the first, because failed archiving makes Postgres keep its log until the disk fills.
+
+### DNS
+
+The `wiki` record is managed by a small Pulumi stack in this repository, which looks up the existing Route 53 zone. The `personal-website` stack keeps the records it has **(Claude's call)**.
+
+### Rule for adding an app
+
+An app is added only when its state has a home:
+
+1. Postgres, in its own database: covered already.
+2. Object storage, when the app supports it: its own bucket with versioning and a lock.
+3. Local disk only: add restic for it first, and accept about 15 minutes of loss.
+
+n8n fits 1 with its binary data mode set to `database`. Its encryption key goes into the encrypted secrets.
+
+## Done when
+
+1. The wiki is served over HTTPS, and a signed-out visitor sees only the login page.
+2. An account without 2FA cannot use the wiki.
+3. Claude Code and claude.ai each find, create and update a page.
+4. A page edited, then followed by the loss of the server two minutes later, is present after a restore.
+5. The server's B2 key fails to delete a locked backup version.
+6. The weekly restore check has passed, and stopping the log archiving triggers an email.
+7. The manual rebuild has been done once by following the runbook.
+
+## Left to the builder
+
+Script languages, file layout, Caddy configuration, Postgres tuning for 4 GB, timer schedules, how the B2 bucket is created, and how the checks are written.

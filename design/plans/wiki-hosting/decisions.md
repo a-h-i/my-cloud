@@ -1,0 +1,37 @@
+# Decisions
+
+## Wiki.js 3.x as the wiki (2026-12-15)
+
+- Decision: Wiki.js 3.x. Decided by: Ahmed.
+- Why: AGPL, with an MCP server built in that can read and write.
+- Rejected: Docmost (MCP needs a paid licence).
+
+## Public access, tight data loss target, no HA (2026-12-16)
+
+- Decision: reachable from the internet; backups with a tight RPO for everything hosted; HA and RTO don't matter. Decided by: Ahmed.
+- Rejected: access only over a private network.
+
+## Docker Compose with one shared Postgres (2026-12-16)
+
+- Decision: approach 1 on an OVH VPS-1. Decided by: Ahmed, by approving the write-up on that basis.
+- Why: cheapest, least upkeep; Hetzner's cheap plans could not be ordered.
+- Rejected: ZFS replication to a second VPS; single-node k3s.
+
+## Barman to Backblaze B2, files in Postgres or object storage (2026-12-16)
+
+- Decision: Barman cloud scripts to a locked B2 bucket; no restic at first. Decided by: Ahmed (his suggestion).
+- Why: same data loss as pgBackRest; CloudNativePG uses it too.
+- Rejected: pgBackRest (kept as the fallback if Barman fails against B2).
+
+## A new repository (2026-12-16)
+
+- Decision: this work gets a new repository. Decided by: Ahmed. Name and visibility still to confirm.
+
+## Repository name and visibility (2026-12-16)
+
+- Decision: private GitHub repository `a-h-i/my-cloud`, from the existing local `my-cloud`. Decided by: Ahmed.
+
+## Plans are checked in under design/plans (2026-12-16)
+
+- Decision: each plan has its own folder, `design/plans/<plan>/`, committed to the repository. Decided by: Ahmed.
+- Rejected: an untracked `.planning/` folder.
