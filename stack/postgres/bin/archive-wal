@@ -1,0 +1,5 @@
+#!/usr/bin/env bash
+# archive-wal PATH: upload one log file; Postgres runs it as archive_command.
+set -euo pipefail
+
+exec barman-cloud-wal-archive --zstd --endpoint-url "$BACKUP_ENDPOINT" "s3://$BACKUP_BUCKET" "$BACKUP_SERVER" "$1"

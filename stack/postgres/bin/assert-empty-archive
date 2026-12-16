@@ -1,0 +1,8 @@
+#!/usr/bin/env bash
+# assert-empty-archive: fail when BACKUP_SERVER already has data, so two histories never mix.
+set -euo pipefail
+
+if ! barman-cloud-check-wal-archive --endpoint-url "$BACKUP_ENDPOINT" "s3://$BACKUP_BUCKET" "$BACKUP_SERVER"; then
+  echo "$BACKUP_SERVER already has backups, or the bucket can't be read; a new server needs a new backup name" >&2
+  exit 1
+fi
