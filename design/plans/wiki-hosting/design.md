@@ -53,7 +53,9 @@ Backup tool: Barman's cloud scripts (Ahmed's suggestion) over pgBackRest. Same d
 
 - This repository, `my-cloud`, pushed to a new private GitHub repository `a-h-i/my-cloud`. It has one empty commit and no remote today.
 - It holds the host setup, the Compose files, the backup and restore scripts, the DNS record and the runbooks.
-- Secrets are committed only encrypted, with SOPS and age. The age key is kept in Ahmed's password manager and on the server **(Claude's call)**.
+- Secrets the running server needs are committed encrypted, with SOPS and age. The server's age key is also kept in Ahmed's password manager **(Claude's call)**.
+- Admin credentials are never committed, even encrypted, and never reach the server, because the server can decrypt what is in the repository: the B2 master key, a B2 recovery key, AWS, Pulumi and GitHub. They live in the password manager.
+- Pulumi state is in Pulumi Cloud, as for `personal-website` **(Claude's call)**.
 
 ### Server
 
@@ -88,11 +90,12 @@ Backup tool: Barman's cloud scripts (Ahmed's suggestion) over pgBackRest. Same d
 - **Continuous:** Postgres archives its log with `barman-cloud-wal-archive`, compressed, with `archive_timeout` at 60 seconds.
 - **Daily:** one full backup with `barman-cloud-backup`, compressed.
 - **Location:** B2, EU region, a separate provider from the server.
-- **Protection:** default Object Lock retention of 14 days in governance mode. The server's key cannot delete file versions or bypass the lock.
-- **Expiry:** a bucket lifecycle rule removes objects after the lock ends, at about 16 days, so the server never deletes anything. If backups stop, this rule eventually removes the old ones, which is why alerts are required.
+- **Protection:** default Object Lock retention of 14 days in governance mode. The server's B2 key is created with an explicit capability list, without `deleteFiles` and `bypassGovernance`.
+- **What the lock does not stop:** a compromised server can still hide backups or upload bad copies over them. The locked versions survive, but Barman reads only the newest version of a file. The runbook therefore includes recovering older versions with the recovery key, before the lock ends.
+- **Expiry:** a bucket lifecycle rule hides files at 15 days and deletes them at least a day later, so the server never deletes anything. Backups are usable for restores until they are hidden. If backups stop, this rule eventually removes the old ones, which is why alerts are required.
 - **Encryption:** B2's server-side encryption with keys managed by Backblaze **(Claude's call)**. A customer-held key is possible, but losing it loses every backup.
 - **After a restore:** the rebuilt server archives under a new Barman server name, so two histories never mix.
-- **B2 compatibility:** Barman does not support quirks specific to non-AWS storage. Backup, log archiving and restore against B2, with the lock on, are proven before anything else is built. If that fails, use pgBackRest with the same bucket and targets.
+- **B2 compatibility:** Barman does not support quirks specific to non-AWS storage. Backup, log archiving and restore against B2, with the lock on, are proven before anything else is built. The test sets `AWS_REQUEST_CHECKSUM_CALCULATION` and `AWS_RESPONSE_CHECKSUM_VALIDATION` to `when_required`, which Barman's docs give as the workaround for some S3-compatible stores, and uses no object tags, which B2 rejects. If that fails, use pgBackRest with the same bucket and targets.
 
 ### Restore checks
 
@@ -102,8 +105,8 @@ Backup tool: Barman's cloud scripts (Ahmed's suggestion) over pgBackRest. Same d
 
 ### Updates
 
-- A daily job records a Postgres restore point, pulls the newest Wiki.js 3.x and Caddy images, rebuilds the Postgres image on the latest 18.x, and restarts what changed.
-- It then checks that the wiki answers, and alerts if not. Rolling back means pinning the previous image and, if the database schema changed, restoring to the restore point.
+- A daily job dumps each app's database, pulls the newest Wiki.js 3.x and Caddy images, rebuilds the Postgres image on the latest 18.x, and restarts what changed.
+- It then checks that the wiki answers, and alerts if not. Ahmed decides whether to roll back **(Claude's call)**: pin the previous image and, if the schema changed, restore that app's dump, which loses its edits since the update. Restoring the shared Postgres to a point in time would rewind every app, so it is kept for losing the server or the database.
 - Major versions are changed by hand.
 
 ### Alerts
@@ -130,7 +133,7 @@ n8n fits 1 with its binary data mode set to `database`. Its encryption key goes 
 2. An account without 2FA cannot use the wiki.
 3. Claude Code and claude.ai each find, create and update a page.
 4. A page edited, then followed by the loss of the server two minutes later, is present after a restore.
-5. The server's B2 key fails to delete a locked backup version.
+5. The server's B2 key fails to delete a locked backup version, and a backup hidden and overwritten with that key is recovered by following the runbook.
 6. The weekly restore check has passed, and stopping the log archiving triggers an email.
 7. The manual rebuild has been done once by following the runbook.
 
