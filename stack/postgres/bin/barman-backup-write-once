@@ -1,0 +1,21 @@
+#!/usr/bin/python3
+"""barman-cloud-backup without its early upload of backup.info, which a locked bucket would refuse to overwrite."""
+
+import sys
+
+from barman.clients.cloud_backup import main
+from barman.cloud import CloudBackup
+from barman.infofile import BackupInfo
+
+upload_backup_info = CloudBackup._upload_backup_info
+
+
+def upload_final_backup_info(self):
+    if self.backup_info.status != BackupInfo.STARTED:
+        upload_backup_info(self)
+
+
+CloudBackup._upload_backup_info = upload_final_backup_info
+
+if __name__ == "__main__":
+    sys.exit(main())
