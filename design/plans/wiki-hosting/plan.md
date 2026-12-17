@@ -107,7 +107,7 @@ Pull requests: Tasks 1-3 (backups proven), 4-7 (the server), 8 (Renovate), 9-10 
 
 ### Task 3: R2, and the proof that backups work there
 
-This is the gate from the design. If Steps 4 to 6 can't be made to pass with Barman, stop and tell Ahmed before switching to pgBackRest.
+This is the gate from the design. If Steps 4 to 6 can't be made to pass with Barman, stop and tell Ahmed.
 
 **Files:**
 - Create: `infra/{versions,variables,dns}.tf`, `infra/.terraform.lock.hcl`
@@ -127,7 +127,7 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 
 - [ ] **Step 2:** Write the OpenTofu configuration: state in `my-cloud-tofu-state` through the `s3` backend with `use_lockfile`; state and plan encrypted with `pbkdf2` and `aes_gcm`, `enforced = true`, passphrase from `TF_VAR_state_passphrase`; the `A` record `wiki`, only when `server_ipv4` is set.
 - [ ] **Step 3:** `tofu init` and `tofu plan`. Expected: no changes. `tofu apply`, then check that the state object in R2 is encrypted.
-- [ ] **Step 4:** Run `tests/backup-roundtrip.bats` with the test bucket's endpoint and token. Expected: 8 passes.
+- [ ] **Step 4:** Run `tests/backup-roundtrip.bats` with the test bucket's endpoint and token. Expected: 8 passes and 1 skip.
 - [ ] **Step 5: Write** `tests/r2-lock.bats`, against the test bucket with the test token:
   - `the server token cannot delete or overwrite a backup`: both are refused and the object is unchanged
   - `the server token cannot change the lock or the lifecycle rules`

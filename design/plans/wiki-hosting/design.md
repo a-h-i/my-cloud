@@ -122,7 +122,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 - **Expiry:** a bucket lifecycle rule deletes files at 15 days, so the server never deletes anything. If backups stop, this rule eventually removes the old ones, which is why alerts are required.
 - **Encryption:** R2's server-side encryption with keys managed by Cloudflare **(Claude's call)**. A customer-held key is possible, but losing it loses every backup.
 - **After a restore:** the rebuilt server archives under a new Barman server name, so two histories never mix.
-- **R2 compatibility:** Barman does not support quirks specific to non-AWS storage. Backup, log archiving and restore against R2, with the lock on, are proven before anything else is built. The test sets `AWS_REQUEST_CHECKSUM_CALCULATION` and `AWS_RESPONSE_CHECKSUM_VALIDATION` to `when_required`, which Barman's docs give as the workaround for some S3-compatible stores, and uses no object tags, which R2 does not support. If that fails, use pgBackRest with the same bucket and targets.
+- **R2 compatibility:** proven on 2026-12-17, with two adaptations (`reports/r2-proof.md`): `backup.info` is uploaded once instead of twice, and a refused repeat of an identical log file counts as archived. Barman runs with `AWS_REQUEST_CHECKSUM_CALCULATION` and `AWS_RESPONSE_CHECKSUM_VALIDATION` set to `when_required` and without object tags, which R2 does not support. pgBackRest also rewrites its info files, so the fallback is a store whose lock keeps versions, such as B2.
 
 ### Restore checks
 
