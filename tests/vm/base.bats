@@ -8,6 +8,8 @@ vm() { "$BATS_TEST_DIRNAME/ssh" "$@" </dev/null; }
 
 setup_file() {
   "$BATS_TEST_DIRNAME/up"
+  # shellcheck disable=SC2016
+  vm 'for user in root fedora; do echo "$user:a-password" | sudo chpasswd; done'
   # Without a database the playbook stops after the base setup.
   "$BATS_TEST_DIRNAME/apply" || true
 }
@@ -28,6 +30,11 @@ teardown_file() { "$BATS_TEST_DIRNAME/down"; }
   [[ "${output,,}" == *"passwordauthentication no"* ]]
   [[ "${output,,}" == *"kbdinteractiveauthentication no"* ]]
   [[ "${output,,}" == *"permitrootlogin no"* ]]
+}
+
+@test "no account has a usable password, and sudo still works" {
+  [ -z "$(vm "sudo getent shadow | cut -d: -f2 | grep '^[$]'")" ]
+  vm sudo -n true
 }
 
 @test "updates install and reboot when needed, every night at 03:00 UTC" {

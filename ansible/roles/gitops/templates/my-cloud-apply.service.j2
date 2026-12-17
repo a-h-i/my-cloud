@@ -1,0 +1,11 @@
+[Unit]
+Description=my-cloud: apply the repository
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+StateDirectory=my-cloud
+EnvironmentFile=/etc/my-cloud/jobs.env
+Environment=HOME=/root REPOSITORY={{ repository }}
+ExecStart=/usr/local/bin/my-cloud-apply {{ apply_options }}

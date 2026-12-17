@@ -24,3 +24,7 @@
     - name: Schedule the backups and checks
       ansible.builtin.import_role:
         name: jobs
+
+    - name: Keep applying the repository
+      ansible.builtin.import_role:
+        name: gitops

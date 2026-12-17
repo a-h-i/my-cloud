@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# bootstrap USER@HOST [ANSIBLE_ARGS...]: set up a new Fedora server that then keeps itself up to date from main.
+# Run with: mise exec -- sops exec-env secrets/admin.sops.env 'scripts/bootstrap fedora@HOST -e database_init=fresh'
+set -euo pipefail
+
+host="$1"
+shift
+repository="${REPOSITORY:-https://github.com/a-h-i/my-cloud.git}"
+: "${SERVER_AGE_KEY:?run with sops exec-env secrets/admin.sops.env}"
+
+# shellcheck disable=SC2029
+remote() { ssh -o BatchMode=yes -o ConnectTimeout=10 -o ServerAliveInterval=15 "$host" "$@"; }
+boot_id() { remote cat /proc/sys/kernel/random/boot_id </dev/null 2>/dev/null || true; }
+
+pull() {
+  remote "sudo flock /var/lib/my-cloud/lock ansible-pull --clean -U ${repository@Q} -C main -d /var/lib/my-cloud/repository \
+    -i localhost, -c local ansible/site.yml ${*@Q}" </dev/null
+}
+
+printf '%s\n' "$SERVER_AGE_KEY" |
+  remote 'sudo install -d -m 700 /etc/my-cloud && sudo install -m 600 /dev/stdin /etc/my-cloud/age.key'
+remote 'sudo mkdir -p /var/lib/my-cloud && sudo dnf5 -q -y install ansible git-core' </dev/null
+
+boot=$(boot_id)
+status=0
+pull "$@" || status=$?
+# The first run ends in a reboot when it upgrades Fedora, which can also cut the connection.
+if [ "$status" -ne 0 ] && [ "$status" -ne 255 ]; then exit "$status"; fi
+if [ "$status" -eq 0 ] && remote systemctl is-active -q my-cloud-apply.timer </dev/null; then exit 0; fi
+
+echo "waiting for the server to come back from its upgrade"
+for _ in $(seq 360); do
+  now=$(boot_id)
+  if [ -n "$now" ] && [ "$now" != "$boot" ]; then
+    pull "$@"
+    exit
+  fi
+  sleep 10
+done
+echo "the server did not come back within an hour" >&2
+exit 1

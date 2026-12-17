@@ -1,0 +1,16 @@
+#!/usr/bin/env bash
+# my-cloud-apply [ANSIBLE_ARGS...]: apply main when it or the Fedora release changed, or the last success is over 55 minutes old.
+set -euo pipefail
+
+cd "$STATE_DIRECTORY"
+exec 9>lock
+flock -n 9 || exit 0
+
+commit=$(git ls-remote --exit-code "$REPOSITORY" refs/heads/main | cut -f1)
+# shellcheck source=/dev/null
+wanted="$commit $(. /etc/os-release && echo "$VERSION_ID")"
+if [ "$(cat applied 2>/dev/null)" = "$wanted" ] && [ -n "$(find applied -mmin -55)" ]; then exit 0; fi
+
+my-cloud-with-ping apply ansible-pull --clean -U "$REPOSITORY" -C "$commit" -d "$STATE_DIRECTORY/repository" \
+  -i localhost, -c local ansible/site.yml "$@"
+echo "$wanted" >applied

@@ -31,6 +31,17 @@
     validate: sshd -t -f %s
   notify: Reload sshd
 
+- name: Read the accounts
+  ansible.builtin.getent:
+    database: shadow
+  no_log: true
+
+- name: Lock every password
+  ansible.builtin.user:
+    name: "{{ item }}"
+    password_lock: true
+  loop: "{{ ansible_facts.getent_shadow | dict2items | selectattr('value.0', 'match', '[$]') | map(attribute='key') }}"
+
 - name: Start the firewall
   ansible.builtin.systemd_service:
     name: firewalld

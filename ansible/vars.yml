@@ -13,3 +13,6 @@ acme_server: https://acme-v02.api.letsencrypt.org/directory
 acme_options: ""
 
 ping_url: https://hc-ping.com
+
+repository: https://github.com/a-h-i/my-cloud.git
+apply_options: ""
