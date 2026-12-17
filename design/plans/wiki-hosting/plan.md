@@ -4,18 +4,19 @@
 
 **Goal:** Wiki.js at `https://wiki.ahm3dhisham.com` on one self-updating Fedora VPS that applies this repository to itself and loses at most about 1 minute of data.
 
-**Architecture:** `ansible-pull` applies one playbook to the server it runs on. Docker Compose runs Caddy, Wiki.js and a shared PostgreSQL whose image carries Barman's cloud scripts and ships its log to a locked Backblaze B2 bucket. Pulumi, run from the workstation, owns the bucket, its keys and the DNS record.
+**Architecture:** `ansible-pull` applies one playbook to the server it runs on. Docker Compose runs Caddy, Wiki.js and a shared PostgreSQL whose image carries Barman's cloud scripts and ships its log to a locked Cloudflare R2 bucket. OpenTofu, run from the workstation, owns the buckets and the DNS record.
 
-**Tech Stack:** Fedora 45, Ansible, Docker (`moby-engine`, `docker-compose`), PostgreSQL 18, Barman 3.21, Caddy 2, Wiki.js 3.10, Pulumi (TypeScript), SOPS with age, mise, bats, Renovate.
+**Tech Stack:** Fedora 45, Ansible, Docker (`moby-engine`, `docker-compose`), PostgreSQL 18, Barman 3.21, Caddy 2, Wiki.js 3.10, OpenTofu 1.13, SOPS with age, mise, bats, Renovate.
 
 **Spec:** `design/plans/wiki-hosting/design.md`
 
 ## Global Constraints
 
-- Every secret is committed, encrypted with SOPS. `secrets/admin.sops.env` is encrypted to Ahmed's age key only; `ansible/secrets.sops.yaml` to Ahmed's and the server's keys.
+- Every secret is committed, encrypted with SOPS. `secrets/admin.sops.env` is encrypted to Ahmed's age key only; `ansible/secrets.sops.yaml` to Ahmed's and the server's keys. A catch-all rule covers every other path with Ahmed's key.
 - Only Caddy publishes ports (80, 443/tcp, 443/udp). Host ports open: 22, 80, 443.
-- `archive_timeout = 60`. B2: governance lock 14 days, hide at 15 days, delete 1 day after hiding.
-- The server's B2 key has exactly `listBuckets`, `listFiles`, `readFiles`, `writeFiles`, plus `readBucketEncryption` if Barman proves to need it. Never `deleteFiles` or `bypassGovernance`.
+- `archive_timeout = 60`. R2, EU jurisdiction: bucket lock 14 days, deleted at 15 days.
+- The server's R2 token is "Object Read & Write" on the production backup bucket only. Never an admin token.
+- OpenTofu state and plan files are never written unencrypted.
 - Barman runs with `AWS_REQUEST_CHECKSUM_CALCULATION=when_required` and `AWS_RESPONSE_CHECKSUM_VALIDATION=when_required`, and never with tag options.
 - Images are pinned to an exact version and digest. No `latest`, no floating major tag.
 - SELinux stays enforcing; bind mounts carry `:Z`.
@@ -24,7 +25,7 @@
 
 ## Review Focus
 
-1. B2 rejects uploads (wrong key, outage): Postgres keeps serving, and an alert goes out before the disk fills. Pinned in Task 6.
+1. R2 rejects uploads (wrong key, outage): Postgres keeps serving, and an alert goes out before the disk fills. Pinned in Task 6.
 2. A merged commit breaks the playbook: the apps keep running, an alert goes out, and the next good commit applies by itself. Pinned in Task 7.
 3. A rebuilt server still has the old backup name: it refuses to start archiving instead of mixing two histories. Pinned in Task 2.
 4. A new Wiki.js version never becomes ready: the run fails and alerts, and a dump from just before the update exists. Pinned in Task 5.
@@ -34,8 +35,8 @@
 
 | Before task | What |
 |---|---|
-| 1 | Run `age-keygen -o ~/.config/sops/age/my-cloud.txt` for a new personal key and save the file's content in the password manager. The key now in `~/.config/sops/age/keys.txt` is in `apadua-gitops`, so this plan doesn't use it. |
-| 3 | A Backblaze account **created in the EU Central region** (the region is fixed at sign-up), its master key, and an AWS access key limited to the `ahm3dhisham.com` zone |
+| 1 | A new personal age key in `~/.config/sops/age/keys.txt`, also saved in the password manager (done 2026-12-17) |
+| 3 | An R2 bucket `a-h-i-cloud-tofu-state` in the EU jurisdiction, an R2 "Admin Read & Write" API token, and an AWS access key limited to the `ahm3dhisham.com` zone; after the first apply, one "Object Read & Write" token per backup bucket |
 | 6 | A Healthchecks.io account and its ping key |
 | 8 | The Renovate GitHub App from autark8s installed on `my-cloud`, and its private key |
 | 9 | The OVH VPS-1 ordered with Fedora 44 and an SSH key |
@@ -46,11 +47,11 @@
 |---|---|
 | `mise.toml`, `scripts/check`, `.github/workflows/check.yaml` | pinned tools and the one check command, locally and in CI |
 | `.sops.yaml`, `scripts/check-recipients` | who can decrypt what, and the check that enforces it |
-| `infra/` | Pulumi: B2 buckets and keys, DNS record |
+| `infra/` | OpenTofu: R2 backup buckets, DNS record |
 | `stack/compose.yaml`, `stack/Caddyfile` | the containers |
 | `stack/postgres/` | Postgres image, its configuration, backup and restore commands |
 | `ansible/site.yml`, `ansible/vars.yml`, `ansible/roles/{base,stack,jobs,gitops}` | the server |
-| `scripts/bootstrap`, `scripts/recover-versions` | first run on a new server; recovery from hidden or overwritten backups |
+| `scripts/bootstrap` | first run on a new server |
 | `tests/` | bats tests, backup round trip, local Fedora VM |
 | `docs/runbooks/` | bootstrap, rebuild, rollback, wiki settings |
 
@@ -73,9 +74,9 @@ Pull requests: Tasks 1-3 (backups proven), 4-7 (the server), 8 (Renovate), 9-10 
   - `server file missing Ahmed's key fails`: status 1
   - `correct recipients pass`: status 0, no output
 - [ ] **Step 2:** `bats tests/check-recipients.bats`. Expected: 4 failures, command not found.
-- [ ] **Step 3:** Generate the server's age key; save it in the password manager. Write `.sops.yaml` with the two rules from Global Constraints, and `scripts/check-recipients`, which reads the expected keys from `.sops.yaml` and the actual ones from each tracked `*.sops.*` file. Everything under `secrets/` is admin.
+- [ ] **Step 3:** Generate the server's age key; keep it as `SERVER_AGE_KEY` in `secrets/admin.sops.env`. Write `.sops.yaml` with the two rules from Global Constraints, and `scripts/check-recipients`, which reads the expected keys from `.sops.yaml` and the actual ones from each tracked `*.sops.*` file. Everything under `secrets/` is admin.
 - [ ] **Step 4:** `bats tests/check-recipients.bats`. Expected: 4 passes.
-- [ ] **Step 5:** Set `SOPS_AGE_KEY_FILE` to `~/.config/sops/age/my-cloud.txt` in `mise.toml`. Write `scripts/check`: shellcheck, hadolint, ansible-lint, actionlint, `docker compose config -q`, `check-recipients` and bats, each skipped when its files don't exist yet. `check.yaml` runs it on pull requests, with actions pinned by SHA.
+- [ ] **Step 5:** Write `scripts/check`: shellcheck, hadolint, ansible-lint, actionlint, `tofu validate`, `docker compose config -q`, `check-recipients` and bats, each skipped when its files don't exist yet. `check.yaml` runs it on pull requests, with actions pinned by SHA.
 - [ ] **Step 6:** `mise run check`. Expected: exit 0. Commit: `chore: add checks and encrypted secrets`.
 
 ### Task 2: Postgres image that backs up and restores
@@ -104,32 +105,33 @@ Pull requests: Tasks 1-3 (backups proven), 4-7 (the server), 8 (Renovate), 9-10 
 - [ ] **Step 4:** `bats tests/backup-roundtrip.bats`. Expected: 5 passes.
 - [ ] **Step 5:** Commit: `feat(postgres): back up to and restore from object storage`.
 
-### Task 3: B2, and the proof that backups work there
+### Task 3: R2, and the proof that backups work there
 
 This is the gate from the design. If Steps 4 to 6 can't be made to pass with Barman, stop and tell Ahmed before switching to pgBackRest.
 
 **Files:**
-- Create: `infra/{Pulumi.yaml,Pulumi.production.yaml,index.ts,package.json}`, `scripts/recover-versions`
+- Create: `infra/{versions,variables,backups,dns,outputs}.tf`, `infra/.terraform.lock.hcl`
 - Modify: `ansible/secrets.sops.yaml`, `secrets/admin.sops.env`
-- Test: `tests/b2-lock.bats`
+- Test: `tests/r2-lock.bats`
 
 **Interfaces:**
-- Produces: stack outputs `bucket`, `testBucket`, `serverKeyId`, `serverKey`, `recoveryKeyId`, `recoveryKey` (keys as secrets); `scripts/recover-versions SOURCE_SERVER BEFORE_TIME DEST_SERVER`, which copies each object's newest version from before that time to the prefix `DEST_SERVER`.
+- Produces: output `backup_buckets`; every run is `sops exec-env secrets/admin.sops.env 'tofu -chdir=infra COMMAND'`.
 
-- [ ] **Step 1:** Put the B2 master key, AWS key and Pulumi token in `secrets/admin.sops.env` under the variable names their tools read, so every run is `sops exec-env secrets/admin.sops.env 'pulumi -C infra up'`.
-- [ ] **Step 2:** Add the provider with `pulumi package add terraform-provider backblaze/b2 0.15.0` and write `index.ts`:
-  - `a-h-i-cloud-backup`: private, SSE-B2, lock and lifecycle from Global Constraints, unfinished uploads cancelled after 1 day
-  - `a-h-i-cloud-backup-test`: the same with a 1-day lock, hide at 2 days
-  - a server key and a recovery key per bucket; the recovery key adds `readFileRetentions` and still lacks `deleteFiles`
-  - the `A` record `wiki`, only when config `serverIpv4` is set
-- [ ] **Step 3:** `pulumi preview` shows 2 buckets and 4 keys and no DNS change; then `pulumi up`. Copy the production server key to `ansible/secrets.sops.yaml` and the recovery key to `secrets/admin.sops.env`.
-- [ ] **Step 4:** Run `tests/backup-roundtrip.bats` with the test bucket's endpoint and server key. Expected: 5 passes.
-- [ ] **Step 5: Write** `tests/b2-lock.bats`, against the test bucket:
-  - `the server key cannot delete a locked version`: `delete-object --version-id` is refused and the version is still listed
-  - `the server key cannot shorten the lock`
-  - `a backup hidden and overwritten by the server key is recovered`: hide the newest base backup, overwrite one log file with garbage, run `recover-versions` with the recovery key, `restore-into` from the recovered name, and find the expected row
-- [ ] **Step 6:** Implement `recover-versions` and run the file. Expected: 3 passes.
-- [ ] **Step 7:** Record the results in `design/plans/wiki-hosting/reports/b2-proof.md`. Commit: `feat(infra): add locked backup buckets and their keys`.
+- [ ] **Step 1:** Write the configuration:
+  - state in `a-h-i-cloud-tofu-state` through the `s3` backend with `use_lockfile`; state and plan encrypted with `pbkdf2` and `aes_gcm`, `enforced = true`, passphrase from `TF_VAR_state_passphrase`
+  - `a-h-i-cloud-backup`: EU jurisdiction, lock and lifecycle from Global Constraints, unfinished uploads cancelled after 1 day
+  - `a-h-i-cloud-backup-test`: the same with a 1-day lock, deleted at 2 days
+  - the `A` record `wiki`, only when `server_ipv4` is set
+- [ ] **Step 2:** Ahmed enters the credentials with `sops secrets/admin.sops.env`: `CLOUDFLARE_API_TOKEN`, `TF_VAR_cloudflare_account_id`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (the R2 admin token's S3 key), `AWS_ENDPOINT_URL_S3` (`https://ACCOUNT_ID.eu.r2.cloudflarestorage.com`), `TF_VAR_route53_access_key_id`, `TF_VAR_route53_secret_access_key`.
+- [ ] **Step 3:** `tofu init`, then `tofu plan` shows 6 resources (2 buckets, 2 locks, 2 lifecycle rules) and no DNS change; then `tofu apply`. Check that the state object in R2 is encrypted. Ahmed then creates one "Object Read & Write" token per backup bucket in the dashboard: the production one goes in `ansible/secrets.sops.yaml`, the test one in `secrets/admin.sops.env`.
+- [ ] **Step 4:** Run `tests/backup-roundtrip.bats` with the test bucket's endpoint and token. Expected: 8 passes.
+- [ ] **Step 5: Write** `tests/r2-lock.bats`, against the test bucket with the test token:
+  - `the server token cannot delete or overwrite a backup`: both are refused and the object is unchanged
+  - `the server token cannot change the lock or the lifecycle rules`
+  - `archiving the same log file twice succeeds, and a different file under that name fails`
+  - `a false newer backup is avoided by restoring to an earlier time`: upload garbage as a newer base backup, `restore-into` with a time before it, and find the expected row
+- [ ] **Step 6:** Run the file. Expected: 4 passes.
+- [ ] **Step 7:** Record the results in `design/plans/wiki-hosting/reports/r2-proof.md`. Commit: `test(backups): prove backups and the lock on R2`.
 
 ### Task 4: A Fedora server that updates itself
 
@@ -244,9 +246,9 @@ A merge waits for the Renovate run after the checks pass, so a wiki release reac
 
 **Files:**
 - Create: `docs/runbooks/{bootstrap,wiki-settings}.md`
-- Modify: `infra/Pulumi.production.yaml` (`serverIpv4`)
+- Create: `infra/production.auto.tfvars` (`server_ipv4`)
 
-- [ ] **Step 1:** Set `serverIpv4`, run `pulumi up`. Expected: one record created. `dig +short wiki.ahm3dhisham.com` returns the address.
+- [ ] **Step 1:** Set `server_ipv4`, run `tofu apply`. Expected: one record created. `dig +short wiki.ahm3dhisham.com` returns the address.
 - [ ] **Step 2:** Add the server's read-only deploy key to GitHub, then `scripts/bootstrap HOST -e database_init=fresh`. Expected: the server upgrades from 44 to 45 first, then `https://wiki.ahm3dhisham.com/_ready` returns 200 with a valid certificate.
 - [ ] **Step 3:** Set in the admin area, and record in `wiki-settings.md`: Trust X-Forwarded-* on; self-registration off; guests group without read access; 2FA required on every group; API, personal tokens and MCP on, with the asset and destructive MCP tools off; a normal account for daily and AI use.
 - [ ] **Step 4:** Check signed out: the home page shows only the login, a known page's URL and `/_mcp` without a token reveal nothing. Check that an account without 2FA is stopped at setup.
@@ -258,8 +260,8 @@ A merge waits for the Renovate run after the checks pass, so a wiki release reac
 **Files:**
 - Create: `docs/runbooks/{rebuild,rollback}.md`
 
-- [ ] **Step 1:** Write `rebuild.md` (new server, new `backup_server_name` merged first, `database_init=restore`; a section for hidden or overwritten backups using `recover-versions`) and `rollback.md` (revert the version in Git, restore the app's dump).
-- [ ] **Step 2:** Edit a page on the live wiki, wait 2 minutes, then follow `rebuild.md` literally on a local VM with only the repository, the password manager and B2. Give the VM its own backup name, so it never writes to the live server's. Expected: the edit is there. Fix every step that was unclear.
+- [ ] **Step 1:** Write `rebuild.md` (new server, new `backup_server_name` merged first, `database_init=restore`; a section for a compromised server: check upload times and restore to a time before it) and `rollback.md` (revert the version in Git, restore the app's dump).
+- [ ] **Step 2:** Edit a page on the live wiki, wait 2 minutes, then follow `rebuild.md` literally on a local VM with only the repository, the password manager and R2. Give the VM its own backup name, so it never writes to the live server's. Expected: the edit is there. Fix every step that was unclear.
 - [ ] **Step 3:** Follow `rollback.md` on the VM, from 3.10.0 to 3.9.0. Expected: the pages from before the update are there.
 - [ ] **Step 4:** Walk the design's nine "Done when" points and record the evidence for each in `reports/acceptance.md`.
 - [ ] **Step 5:** Commit: `docs: add the rebuild and rollback runbooks`.

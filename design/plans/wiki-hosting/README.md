@@ -2,11 +2,11 @@
 
 Goal: a cheap personal cloud on one VPS, starting with Wiki.js, with about 1 minute of data loss at most.
 
-Where things stand: design approved on 2026-12-16; nothing built.
+Where things stand: Tasks 1 and 2 are built on `feat/locked-backups`; Task 3 has its OpenTofu code, not applied yet.
 
 The builder check (2026-12-16) is folded in.
 
-Next step: Ahmed reviews `plan.md` and picks how it is executed.
+Next step: Ahmed enters the Cloudflare and AWS credentials (plan, Task 3 Step 2), then backups are proven on R2.
 
 | File | Holds |
 |---|---|

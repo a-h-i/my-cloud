@@ -68,3 +68,26 @@
 - Decision: `fedora_release` is 45 from the first run; the server upgrades itself from OVH's Fedora 44 image. Decided by: Ahmed.
 - Why: support until 2027-12-08 instead of May 2027, and the upgrade is proven before there is data.
 - Later releases still wait for a merge.
+
+## Cloudflare R2 instead of Backblaze B2 (2026-12-17)
+
+- Decision: backups go to R2, with the buckets in the EU jurisdiction. Decided by: Ahmed.
+- Why: he already has the account, with 2FA; the free tier covers the expected use; R2's lock refuses overwrites as well as deletes, so recovering hidden versions is no longer needed.
+- Rejected: B2. It is cheaper per GB above 10 GB, and a backup-only account would keep backups apart from his other Cloudflare use.
+- Cost (raised by Claude): R2 refuses a repeated upload of the same log file, which `archive-wal` handles.
+
+## OpenTofu with encrypted state in R2 (2026-12-17)
+
+- Decision: OpenTofu instead of Pulumi, state in R2, encrypted. Decided by: Ahmed.
+- How: OpenTofu's own state encryption, with the passphrase in the SOPS admin secrets (Claude's proposal), because SOPS can't encrypt a remote state that OpenTofu reads and writes itself.
+- The `personal-website` stack stays on Pulumi.
+
+## Backup tokens are created in the Cloudflare dashboard (2026-12-17)
+
+- Decision: OpenTofu does not create the server's R2 tokens. Decided by: Claude.
+- Why: its own token would need the right to create any token in the account.
+
+## Ahmed's age key and the SOPS rules (2026-12-17)
+
+- Decision: Ahmed's new post-quantum key in the default `keys.txt`, and a `.sops.yaml` whose rules leave out no path. Decided by: Ahmed.
+- How: a catch-all rule encrypts to his key; `ansible/secrets.sops.yaml` is also encrypted to the server's key (Claude's proposal). The server's private key is stored in the admin secrets.
