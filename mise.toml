@@ -1,14 +1,12 @@
 [settings]
 lockfile = true
 
-[env]
-SOPS_AGE_KEY_FILE = "{{env.HOME}}/.config/sops/age/my-cloud.txt"
-
 [tools]
 actionlint = "1.7.12"
 age = "1.4.0"
 bats = "1.14.0"
 hadolint = "2.16.1"
+opentofu = "1.13.11"
 "pipx:ansible-lint" = "26.11.1"
 shellcheck = "0.12.0"
 sops = "3.13.3"
