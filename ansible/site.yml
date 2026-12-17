@@ -4,5 +4,19 @@
   force_handlers: true
   vars_files:
     - vars.yml
-  roles:
-    - base
+  tasks:
+    - name: Set up the operating system
+      ansible.builtin.import_role:
+        name: base
+
+    - name: Read the secrets
+      when: secrets_from_repository | default(true) | bool
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/secrets.sops.yaml"
+        sops_binary: /usr/local/bin/sops
+        age_keyfile: /etc/my-cloud/age.key
+      no_log: true
+
+    - name: Run the containers
+      ansible.builtin.import_role:
+        name: stack

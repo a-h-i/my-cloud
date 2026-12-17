@@ -39,3 +39,21 @@ virt-install --quiet --connect qemu:///session --name "$name" --memory 4096 --vc
   --graphics none --noautoconsole
 REMOTE
 vm_wait
+
+# Settings that replace the repository's: throwaway passwords, the test bucket and Pebble as certificate authority.
+cat >"$VM_STATE/vars.yaml" <<YAML
+secrets_from_repository: false
+wiki_host: wiki.test
+backup_server_name: vm-$(date -u +%Y%m%dT%H%M%S)
+backup_bucket: ${TEST_S3_BUCKET:?run with sops exec-env secrets/admin.sops.env}
+backup_endpoint: $TEST_S3_ENDPOINT
+backup_access_key_id: $TEST_S3_KEY_ID
+backup_secret_access_key: $TEST_S3_KEY
+postgres_password: $(openssl rand -hex 16)
+wiki_db_password: $(openssl rand -hex 16)
+wiki_admin_email: admin@wiki.test
+wiki_admin_password: $(openssl rand -hex 16)
+acme_email: admin@wiki.test
+acme_server: https://172.17.0.1:14000/dir
+acme_options: --no-verify-ssl
+YAML

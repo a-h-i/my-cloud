@@ -1,0 +1,40 @@
+- name: Build the Postgres image for its backup commands
+  ansible.builtin.command:
+    cmd: docker compose build postgres
+    chdir: /srv/my-cloud/stack
+  changed_when: true
+
+- name: Refuse a backup name that is already in use
+  ansible.builtin.command:
+    cmd: docker compose run --rm --no-deps -T -u postgres postgres assert-empty-archive
+    chdir: /srv/my-cloud/stack
+  changed_when: false
+
+- name: Restore the backup
+  when: database_init == 'restore'
+  ansible.builtin.command:
+    expand_argument_vars: false
+    argv:
+      - docker
+      - compose
+      - run
+      - --rm
+      - --no-deps
+      - -T
+      - -u
+      - postgres
+      - postgres
+      - bash
+      - -euc
+      # A restore that stops halfway never looks like a database.
+      - |
+        cd /var/lib/postgresql
+        rm -rf restoring
+        restore-into "$PWD/restoring" "$@"
+        mkdir -p 18
+        mv restoring 18/docker
+      - restore
+      - "{{ restore_from }}"
+      - "{{ restore_time | default('') }}"
+    chdir: /srv/my-cloud/stack
+  changed_when: true

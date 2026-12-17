@@ -1,0 +1,128 @@
+- name: Require every secret
+  ansible.builtin.assert:
+    that: lookup('ansible.builtin.vars', item, default='') | length > 0
+    fail_msg: "{{ item }} is missing from the secrets"
+    quiet: true
+  loop:
+    - postgres_password
+    - wiki_db_password
+    - wiki_admin_email
+    - wiki_admin_password
+    - acme_email
+    - backup_endpoint
+    - backup_access_key_id
+    - backup_secret_access_key
+
+- name: Look for an existing database
+  ansible.builtin.stat:
+    path: /srv/my-cloud/postgres/18/docker/PG_VERSION
+  register: stack_database
+
+- name: Stop when there is no database and no choice how to create one
+  ansible.builtin.assert:
+    that: stack_database.stat.exists or database_init | default('') in ['fresh', 'restore']
+    fail_msg: >-
+      This server has no database. Run again with database_init=fresh for an empty one, or with
+      database_init=restore and restore_from=BACKUP_NAME to restore a backup.
+
+- name: Look for an existing certificate
+  ansible.builtin.stat:
+    path: /srv/my-cloud/certificates/current
+  register: stack_old_certificate
+
+- name: Create the data folders
+  ansible.builtin.file:
+    path: /srv/my-cloud/{{ item.name }}
+    state: directory
+    owner: "{{ item.owner | default('root') }}"
+    mode: "{{ item.mode | default('0755') }}"
+  loop:
+    - { name: stack }
+    - { name: acme }
+    - { name: certificates }
+    - { name: secrets, mode: "0700" }
+    - { name: dumps, mode: "0700" }
+    - { name: postgres, owner: "999", mode: "0700" }
+
+- name: Copy the container definitions
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../stack/compose.yaml"
+    dest: /srv/my-cloud/stack/compose.yaml
+    mode: "0644"
+
+- name: Copy the Postgres image's files
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../stack/postgres"
+    dest: /srv/my-cloud/stack/
+    mode: preserve
+
+- name: Copy the nginx configuration
+  ansible.builtin.copy:
+    src: "{{ playbook_dir }}/../stack/nginx"
+    dest: /srv/my-cloud/stack/
+    mode: "0644"
+    directory_mode: "0755"
+  notify: Recreate nginx
+
+- name: Write the settings of the container definitions
+  ansible.builtin.copy:
+    content: "WIKI_HOST={{ wiki_host }}\n"
+    dest: /srv/my-cloud/stack/.env
+    mode: "0644"
+
+- name: Write the containers' secrets
+  ansible.builtin.template:
+    src: "{{ item }}.j2"
+    dest: /srv/my-cloud/secrets/{{ item }}
+    mode: "0600"
+  loop: [postgres.env, wiki.env]
+  no_log: true
+
+- name: Write the wiki's database password
+  ansible.builtin.copy:
+    content: "{{ wiki_db_password }}"
+    dest: /srv/my-cloud/secrets/wiki_db_password
+    owner: "1000"
+    mode: "0400"
+  no_log: true
+
+- name: Install the update command
+  ansible.builtin.copy:
+    src: update-app
+    dest: /usr/local/bin/my-cloud-update-app
+    mode: "0755"
+
+- name: Download the nginx and certbot images
+  community.docker.docker_compose_v2_pull:
+    project_src: /srv/my-cloud/stack
+    services: [nginx, certbot]
+    policy: missing
+
+- name: Create the database
+  when: not stack_database.stat.exists
+  ansible.builtin.import_tasks: database.yml
+
+- name: Start Postgres
+  community.docker.docker_compose_v2:
+    project_src: /srv/my-cloud/stack
+    services: [postgres]
+    build: always
+    wait: true
+    wait_timeout: 3600
+
+- name: Create each app's database and login
+  ansible.builtin.command:
+    cmd: docker compose exec -T postgres ensure-db {{ item }}
+    chdir: /srv/my-cloud/stack
+    stdin: "{{ lookup('ansible.builtin.vars', item ~ '_db_password') }}"
+  loop: "{{ apps }}"
+  changed_when: false
+
+- name: Start each app, with a dump before an update
+  ansible.builtin.command: my-cloud-update-app {{ item }}
+  loop: "{{ apps }}"
+  register: stack_apps
+  changed_when: "'started ' in stack_apps.stdout"
+
+- name: Set up HTTPS
+  ansible.builtin.import_tasks: https.yml

@@ -1,0 +1,29 @@
+#!/usr/bin/env bash
+# my-cloud-update-app APP: start APP and wait until it is healthy; dump its database first when its image changed.
+set -euo pipefail
+
+app="$1" dumps=/srv/my-cloud/dumps
+cd /srv/my-cloud/stack
+
+wanted=$(docker compose config --format json | jq -r --arg app "$app" '.services[$app].image')
+container=$(docker compose ps -aq "$app")
+running=""
+[ -z "$container" ] || running=$(docker inspect -f '{{.Config.Image}}' "$container")
+
+if [ -n "$running" ] && [ "$running" != "$wanted" ]; then
+  version=${running%@*}
+  dump="$dumps/$app-${version##*:}-$(date -u +%Y%m%dT%H%M%SZ).dump"
+  docker compose stop "$app"
+  if ! docker compose exec -T postgres pg_dump -U postgres -Fc "$app" >"$dump.part"; then
+    rm -f "$dump.part"
+    docker compose start "$app"
+    echo "could not dump $app; it keeps running on $running" >&2
+    exit 1
+  fi
+  mv "$dump.part" "$dump"
+  find "$dumps" -name "$app-*.dump" -printf '%T@ %p\n' | sort -rn | tail -n +6 | cut -d' ' -f2- | xargs -r rm --
+fi
+
+docker compose up -d --wait --wait-timeout 300 "$app"
+[ "$container" = "$(docker compose ps -aq "$app")" ] || echo "started $app on $wanted"
+if [ -n "$running" ] && [ "$running" != "$wanted" ]; then docker image rm "$running" >/dev/null || true; fi

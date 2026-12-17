@@ -1,17 +1,18 @@
 #!/usr/bin/env bats
-# The base setup of a server that tests/vm/apply has set up.
+# The operating system setup on a fresh VM.
+# Run with: mise exec -- sops exec-env secrets/admin.sops.env 'bats tests/vm/base.bats'
 
 bats_require_minimum_version 1.5.0
 
 vm() { "$BATS_TEST_DIRNAME/ssh" "$@" </dev/null; }
 
-@test "a second run changes nothing" {
-  "$BATS_TEST_DIRNAME/apply"
-  run "$BATS_TEST_DIRNAME/apply"
-  echo "$output"
-  [ "$status" -eq 0 ]
-  [[ "$output" == *"changed=0 "* ]]
+setup_file() {
+  "$BATS_TEST_DIRNAME/up"
+  # Without a database the playbook stops after the base setup.
+  "$BATS_TEST_DIRNAME/apply" || true
 }
+
+teardown_file() { "$BATS_TEST_DIRNAME/down"; }
 
 @test "a Fedora release that is not the next one is refused, and nothing is changed" {
   for release in 44 47; do

@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# my-cloud-renew-certificates [CERTBOT_ARGS...]: get or renew the certificate, and have nginx use it.
+set -euo pipefail
+
+cd /srv/my-cloud/stack
+docker compose run --rm -T certbot certonly --non-interactive --agree-tos --email {{ acme_email | quote }} \
+  --webroot --webroot-path /var/www/acme --cert-name wiki --domain {{ wiki_host | quote }} --keep-until-expiring \
+  --server {{ acme_server | quote }} {{ acme_options }} "$@"
+ln -sfn live/wiki /srv/my-cloud/certificates/current
+docker compose exec -T nginx nginx -s reload

@@ -8,6 +8,7 @@ cd "$(git -C "$(dirname "$0")" rev-parse --show-toplevel)"
 
 git ls-files -z --cached --others --exclude-standard | tar -cz --null --files-from=- |
   vm_ssh 'rm -rf my-cloud && mkdir my-cloud && tar -xz -C my-cloud'
+vm_ssh 'umask 077 && cat >my-cloud/vars.yaml' <"$VM_STATE/vars.yaml"
 vm_ssh 'rpm -q ansible >/dev/null || sudo dnf5 -q -y install ansible' </dev/null
 # shellcheck disable=SC2029
-vm_ssh "cd my-cloud && sudo ansible-playbook -i localhost, -c local ansible/site.yml ${*@Q}" </dev/null
+vm_ssh "cd my-cloud && sudo ansible-playbook -i localhost, -c local ansible/site.yml -e @vars.yaml ${*@Q}" </dev/null

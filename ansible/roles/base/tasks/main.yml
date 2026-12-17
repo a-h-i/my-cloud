@@ -11,7 +11,9 @@
       - docker-compose
       - firewalld
       - git-core
+      - jq
       - moby-engine
+      - openssl
       - python3-firewall
 
 - name: Install sops
