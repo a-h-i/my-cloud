@@ -4,7 +4,7 @@
 
 **Goal:** Wiki.js at `https://wiki.ahm3dhisham.com` on one self-updating Fedora VPS that applies this repository to itself and loses at most about 1 minute of data.
 
-**Architecture:** `ansible-pull` applies one playbook to the server it runs on. Docker Compose runs Caddy, Wiki.js and a shared PostgreSQL whose image carries Barman's cloud scripts and ships its log to a locked Cloudflare R2 bucket. OpenTofu, run from the workstation, owns the buckets and the DNS record.
+**Architecture:** `ansible-pull` applies one playbook to the server it runs on. Docker Compose runs Caddy, Wiki.js and a shared PostgreSQL whose image carries Barman's cloud scripts and ships its log to a locked Cloudflare R2 bucket. OpenTofu, run from the workstation, owns the DNS record.
 
 **Tech Stack:** Fedora 45, Ansible, Docker (`moby-engine`, `docker-compose`), PostgreSQL 18, Barman 3.21, Caddy 2, Wiki.js 3.10, OpenTofu 1.13, SOPS with age, mise, bats, Renovate.
 
@@ -35,8 +35,8 @@
 
 | Before task | What |
 |---|---|
-| 1 | A new personal age key in `~/.config/sops/age/keys.txt` (done 2026-12-17), also saved in the password manager |
-| 3 | An R2 bucket `a-h-i-cloud-tofu-state` in the EU jurisdiction, an R2 "Admin Read & Write" API token, and an AWS access key limited to the `ahm3dhisham.com` zone; after the first apply, one "Object Read & Write" token per backup bucket |
+| 1 | A new personal age key in `~/.config/sops/age/keys.txt` (done 2026-12-17) |
+| 3 | The three R2 buckets and their tokens (Task 3 Step 1), and an AWS access key limited to the `ahm3dhisham.com` zone |
 | 6 | A Healthchecks.io account and its ping key |
 | 8 | The Renovate GitHub App from autark8s installed on `my-cloud`, and its private key |
 | 9 | The OVH VPS-1 ordered with Fedora 44 and an SSH key |
@@ -47,7 +47,7 @@
 |---|---|
 | `mise.toml`, `scripts/check`, `.github/workflows/check.yaml` | pinned tools and the one check command, locally and in CI |
 | `.sops.yaml`, `scripts/check-recipients` | who can decrypt what, and the check that enforces it |
-| `infra/` | OpenTofu: R2 backup buckets, DNS record |
+| `infra/` | OpenTofu: DNS record |
 | `stack/compose.yaml`, `stack/Caddyfile` | the containers |
 | `stack/postgres/` | Postgres image, its configuration, backup and restore commands |
 | `ansible/site.yml`, `ansible/vars.yml`, `ansible/roles/{base,stack,jobs,gitops}` | the server |
@@ -110,20 +110,23 @@ Pull requests: Tasks 1-3 (backups proven), 4-7 (the server), 8 (Renovate), 9-10 
 This is the gate from the design. If Steps 4 to 6 can't be made to pass with Barman, stop and tell Ahmed before switching to pgBackRest.
 
 **Files:**
-- Create: `infra/{versions,variables,backups,dns,outputs}.tf`, `infra/.terraform.lock.hcl`
+- Create: `infra/{versions,variables,dns}.tf`, `infra/.terraform.lock.hcl`
 - Modify: `ansible/secrets.sops.yaml`, `secrets/admin.sops.env`
 - Test: `tests/r2-lock.bats`
 
 **Interfaces:**
-- Produces: output `backup_buckets`; every run is `sops exec-env secrets/admin.sops.env 'tofu -chdir=infra COMMAND'`.
+- Produces: `sops exec-env secrets/admin.sops.env 'tofu -chdir=infra COMMAND'`, which is how OpenTofu always runs.
 
-- [ ] **Step 1:** Write the configuration:
-  - state in `a-h-i-cloud-tofu-state` through the `s3` backend with `use_lockfile`; state and plan encrypted with `pbkdf2` and `aes_gcm`, `enforced = true`, passphrase from `TF_VAR_state_passphrase`
-  - `a-h-i-cloud-backup`: EU jurisdiction, lock and lifecycle from Global Constraints, unfinished uploads cancelled after 1 day
-  - `a-h-i-cloud-backup-test`: the same with a 1-day lock, deleted at 2 days
-  - the `A` record `wiki`, only when `server_ipv4` is set
-- [ ] **Step 2:** Ahmed enters the credentials with `sops secrets/admin.sops.env`: `CLOUDFLARE_API_TOKEN`, `TF_VAR_cloudflare_account_id`, `AWS_ACCESS_KEY_ID` and `AWS_SECRET_ACCESS_KEY` (the R2 admin token's S3 key), `AWS_ENDPOINT_URL_S3` (`https://ACCOUNT_ID.eu.r2.cloudflarestorage.com`), `TF_VAR_route53_access_key_id`, `TF_VAR_route53_secret_access_key`.
-- [ ] **Step 3:** `tofu init`, then `tofu plan` shows 6 resources (2 buckets, 2 locks, 2 lifecycle rules) and no DNS change; then `tofu apply`. Check that the state object in R2 is encrypted. Ahmed then creates one "Object Read & Write" token per backup bucket in the dashboard: the production one goes in `ansible/secrets.sops.yaml`, the test one in `secrets/admin.sops.env`.
+- [ ] **Step 1:** Ahmed creates in the dashboard, all in the EU jurisdiction:
+
+| Bucket | Lock rule, no prefix | Lifecycle rules, no prefix | Token, "Object Read & Write" on this bucket only |
+|---|---|---|---|
+| `my-cloud-tofu-state` | none | none | in `secrets/admin.sops.env` |
+| `my-cloud-backup` | 14 days | delete after 15 days; abort uploads after 1 day | in `ansible/secrets.sops.yaml` |
+| `my-cloud-backup-test` | 1 day | delete after 2 days; abort uploads after 1 day | in `secrets/admin.sops.env` |
+
+- [ ] **Step 2:** Write the OpenTofu configuration: state in `my-cloud-tofu-state` through the `s3` backend with `use_lockfile`; state and plan encrypted with `pbkdf2` and `aes_gcm`, `enforced = true`, passphrase from `TF_VAR_state_passphrase`; the `A` record `wiki`, only when `server_ipv4` is set.
+- [ ] **Step 3:** `tofu init` and `tofu plan`. Expected: no changes. `tofu apply`, then check that the state object in R2 is encrypted.
 - [ ] **Step 4:** Run `tests/backup-roundtrip.bats` with the test bucket's endpoint and token. Expected: 8 passes.
 - [ ] **Step 5: Write** `tests/r2-lock.bats`, against the test bucket with the test token:
   - `the server token cannot delete or overwrite a backup`: both are refused and the object is unchanged
@@ -261,7 +264,7 @@ A merge waits for the Renovate run after the checks pass, so a wiki release reac
 - Create: `docs/runbooks/{rebuild,rollback}.md`
 
 - [ ] **Step 1:** Write `rebuild.md` (new server, new `backup_server_name` merged first, `database_init=restore`; a section for a compromised server: check upload times and restore to a time before it) and `rollback.md` (revert the version in Git, restore the app's dump).
-- [ ] **Step 2:** Edit a page on the live wiki, wait 2 minutes, then follow `rebuild.md` literally on a local VM with only the repository, the password manager and R2. Give the VM its own backup name, so it never writes to the live server's. Expected: the edit is there. Fix every step that was unclear.
+- [ ] **Step 2:** Edit a page on the live wiki, wait 2 minutes, then follow `rebuild.md` literally on a local VM with only the repository, Ahmed's age key and R2. Give the VM its own backup name, so it never writes to the live server's. Expected: the edit is there. Fix every step that was unclear.
 - [ ] **Step 3:** Follow `rollback.md` on the VM, from 3.10.0 to 3.9.0. Expected: the pages from before the update are there.
 - [ ] **Step 4:** Walk the design's nine "Done when" points and record the evidence for each in `reports/acceptance.md`.
 - [ ] **Step 5:** Commit: `docs: add the rebuild and rollback runbooks`.

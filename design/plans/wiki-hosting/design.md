@@ -47,7 +47,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 - Docker Compose on one VPS: OVH VPS-1, 2 vCPU, 4 GB RAM, 40 GB disk. Resize when memory runs short.
 - One PostgreSQL shared by all apps.
 - Barman cloud scripts to a Cloudflare R2 bucket in the EU jurisdiction, with a 14-day bucket lock.
-- OpenTofu for the buckets and DNS, with encrypted state in R2.
+- OpenTofu for DNS, with encrypted state in R2. The R2 buckets, their locks and their tokens are made in the Cloudflare dashboard.
 - Files go to Postgres or to object storage. No restic until an app needs it.
 - All secrets are in this repository, encrypted with SOPS.
 - Login and 2FA required, no anonymous reading, updates applied automatically.
@@ -65,13 +65,13 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
   | Group | Holds | Can be decrypted by |
   |---|---|---|
   | Server | what the running server needs: database passwords, its limited R2 key, alert URLs | the server's key and Ahmed's key |
-  | Admin | the R2 admin token, AWS, the state passphrase, the server's own age key | Ahmed's key only |
+  | Admin | the state and test bucket tokens, AWS, the state passphrase, the server's own age key | Ahmed's key only |
 
 - The server pulls the whole repository, so an admin secret it could decrypt would let a compromised server delete its own backups. A repository check fails when an admin file lists the server's key.
 - Every other path is encrypted to Ahmed's key by a catch-all rule, so none is left out.
-- Outside the repository, in the password manager: Ahmed's age key and his GitHub login, which are needed to read the repository at all.
-- OpenTofu keeps its state in its own R2 bucket in the EU, `a-h-i-cloud-tofu-state`, created by hand because OpenTofu needs it before it can run. State and plan files are encrypted by OpenTofu itself, with a passphrase kept in the admin secrets; it refuses to write them unencrypted. SOPS can't encrypt the state directly, because OpenTofu reads and writes it remotely on every run.
-- The state bucket has no lock, since every run overwrites the state, and R2 keeps no older versions. Losing it means importing or re-applying a handful of resources, not losing data.
+- Outside the repository: Ahmed's age key and his GitHub login, which are needed to read the repository at all.
+- OpenTofu keeps its state in its own R2 bucket in the EU, `my-cloud-tofu-state`. State and plan files are encrypted by OpenTofu itself, with a passphrase kept in the admin secrets; it refuses to write them unencrypted. SOPS can't encrypt the state directly, because OpenTofu reads and writes it remotely on every run.
+- The state bucket has no lock, since every run overwrites the state, and R2 keeps no older versions. Losing it means importing the DNS record, not losing data.
 
 ### Server
 
@@ -88,7 +88,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 - Anyone who can push to `main` controls the server, so the GitHub account needs strong 2FA.
 - **Bootstrap, by hand, once per server:** install Ansible, place the server's age key and the deploy key, run `ansible-pull` the first time.
 - **An empty database is never created silently.** On a server without Postgres data, the playbook stops until told either to start fresh or to restore. Otherwise a rebuilt server would come up with an empty wiki.
-- **Not managed by the loop:** ordering the VPS; DNS and the R2 buckets, which are OpenTofu run from the workstation; settings made inside Wiki.js, which live in its database and are backed up with it.
+- **Not managed by the loop:** ordering the VPS; DNS, which is OpenTofu run from the workstation; the R2 buckets, made in the dashboard; settings made inside Wiki.js, which live in its database and are backed up with it.
 
 ### Containers
 
@@ -116,7 +116,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 - **Continuous:** Postgres archives its log with `barman-cloud-wal-archive`, compressed, with `archive_timeout` at 60 seconds.
 - **Daily:** one full backup with `barman-cloud-backup`, compressed.
 - **Location:** Cloudflare R2, EU jurisdiction, a separate provider from the server. It is Ahmed's existing account, protected with 2FA: whoever controls that account can remove the lock.
-- **Protection:** a bucket lock of 14 days on every object. Until then R2 refuses to delete or overwrite it. The server's R2 token is "Object Read & Write" on that one bucket, which can't change the lock.
+- **Protection:** a bucket lock of 14 days on every object. Until then R2 refuses to delete or overwrite it. The server's R2 token is "Object Read & Write" on that one bucket, which can't change the lock. No token in this repository can: that takes Ahmed's Cloudflare login.
 - **What the lock does not stop:** a compromised server can still add bad files under new names: a false newer backup, or log files whose names the real ones will need, which stops archiving and raises an alert. Backups made before the compromise are intact, so the runbook restores to a time before it, after checking when the chosen backup was uploaded.
 - **Repeated uploads:** Postgres archives a log file again when it did not learn that the first upload succeeded, and R2 refuses the overwrite. `archive-wal` counts that as archived only when the stored file is identical.
 - **Expiry:** a bucket lifecycle rule deletes files at 15 days, so the server never deletes anything. If backups stop, this rule eventually removes the old ones, which is why alerts are required.
@@ -127,7 +127,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 ### Restore checks
 
 - **Weekly, automatic:** restore the latest backup into a throwaway container, replay the log, check that the wiki's pages are there and that the newest data is recent.
-- **Once before real use, by hand:** rebuild from nothing on another machine, using only the repository, the password manager and R2.
+- **Once before real use, by hand:** rebuild from nothing on another machine, using only the repository, Ahmed's age key and R2.
 - The rebuild runbook lives in the repository, never only in the wiki.
 
 ### Updates
@@ -143,7 +143,7 @@ An external heartbeat service (Healthchecks.io free tier) emails Ahmed when an e
 
 ### DNS
 
-The `wiki` record and the backup buckets are managed by a small OpenTofu configuration in this repository. It looks up the existing Route 53 zone. The `personal-website` Pulumi stack keeps the records it has **(Claude's call)**.
+The `wiki` record is managed by a small OpenTofu configuration in this repository. It looks up the existing Route 53 zone. The `personal-website` Pulumi stack keeps the records it has **(Claude's call)**.
 
 ### Rule for adding an app
 

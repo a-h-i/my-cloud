@@ -4,10 +4,6 @@ variable "state_passphrase" {
   description = "Encrypts the state and plan files."
 }
 
-variable "cloudflare_account_id" {
-  type = string
-}
-
 variable "route53_access_key_id" {
   type      = string
   sensitive = true

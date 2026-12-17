@@ -91,3 +91,10 @@
 
 - Decision: Ahmed's new post-quantum key in the default `keys.txt`, and a `.sops.yaml` whose rules leave out no path. Decided by: Ahmed.
 - How: a catch-all rule encrypts to his key; `ansible/secrets.sops.yaml` is also encrypted to the server's key (Claude's proposal). The server's private key is stored in the admin secrets.
+
+## R2 buckets are made in the dashboard, with tokens per bucket (2026-12-17)
+
+- Decision: Ahmed creates the buckets in the dashboard, and tokens reach only the buckets he selects. The state bucket is `my-cloud-tofu-state`. Decided by: Ahmed.
+- Effect: OpenTofu manages only DNS, and no stored token can remove a lock. The lock and lifecycle rules are recorded in the plan (Task 3 Step 1) instead of in code.
+- Replaces: an R2 admin token used by OpenTofu to create the backup buckets.
+- Names of the backup buckets (Claude's proposal): `my-cloud-backup`, `my-cloud-backup-test`. One token per bucket (Claude's proposal), so the server can't reach the state.

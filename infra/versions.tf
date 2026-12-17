@@ -2,10 +2,6 @@ terraform {
   required_version = "~> 1.13"
 
   required_providers {
-    cloudflare = {
-      source  = "cloudflare/cloudflare"
-      version = "5.30.0"
-    }
     aws = {
       source  = "hashicorp/aws"
       version = "6.75.0"
@@ -14,7 +10,7 @@ terraform {
 
   # AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY name R2's EU endpoint and key.
   backend "s3" {
-    bucket                      = "a-h-i-cloud-tofu-state"
+    bucket                      = "my-cloud-tofu-state"
     key                         = "my-cloud.tfstate"
     region                      = "auto"
     use_lockfile                = true
@@ -43,8 +39,6 @@ terraform {
     }
   }
 }
-
-provider "cloudflare" {}
 
 provider "aws" {
   region     = "us-east-1"
