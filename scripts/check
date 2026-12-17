@@ -23,5 +23,5 @@ mapfile -t workflows < <(files '.github/workflows/*.yaml')
 
 scripts/check-recipients
 
-mapfile -t tests < <(files 'tests/*.bats' ':!tests/vm' ':!tests/b2-*')
+mapfile -t tests < <(files 'tests/*.bats' ':!tests/vm' ':!tests/r2-*')
 bats "${tests[@]}"

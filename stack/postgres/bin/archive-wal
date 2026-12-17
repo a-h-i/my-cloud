@@ -2,4 +2,16 @@
 # archive-wal PATH: upload one log file; Postgres runs it as archive_command.
 set -euo pipefail
 
-exec barman-cloud-wal-archive --zstd --endpoint-url "$BACKUP_ENDPOINT" "s3://$BACKUP_BUCKET" "$BACKUP_SERVER" "$1"
+status=0
+barman-cloud-wal-archive --zstd --endpoint-url "$BACKUP_ENDPOINT" "s3://$BACKUP_BUCKET" "$BACKUP_SERVER" "$1" || status=$?
+[ "$status" -ne 0 ] || exit 0
+
+# A locked bucket refuses a repeated upload, so a failure is fine when the stored file is identical.
+stored=$(mktemp -d)
+trap 'rm -rf "$stored"' EXIT
+if barman-cloud-wal-restore --no-partial --endpoint-url "$BACKUP_ENDPOINT" "s3://$BACKUP_BUCKET" "$BACKUP_SERVER" \
+  "$(basename "$1")" "$stored/wal" && cmp -s "$1" "$stored/wal"; then
+  echo "$(basename "$1") is already archived" >&2
+  exit 0
+fi
+exit "$status"

@@ -115,3 +115,42 @@ restore() {
   docker exec -e PGPASSWORD=two "$RUN-fresh" \
     psql -h "$RUN-fresh" -U wiki -v ON_ERROR_STOP=1 -c 'create extension ltree' -c 'create extension pg_trgm' wiki
 }
+
+# archive_when_refused FILE_CONTENT: archive a log file, then archive FILE_CONTENT under its name in a store that refuses overwrites.
+archive_when_refused() {
+  local server="$RUN-refused-$1"
+  # shellcheck disable=SC2016
+  in_image refused "$server" --rm -u postgres -- bash -c '
+    cd "$(mktemp -d)"
+    wal=000000010000000000000001
+    echo first >"$wal"
+    archive-wal "$PWD/$wal" || exit 99
+    echo "$1" >"$wal"
+    mkdir bin
+    printf "#!/bin/sh\necho ObjectLockedByBucketPolicy >&2\nexit 4\n" >bin/barman-cloud-wal-archive
+    chmod +x bin/barman-cloud-wal-archive
+    PATH="$PWD/bin:$PATH" archive-wal "$PWD/$wal"
+  ' _ "$1"
+}
+
+@test "a refused upload counts as archived when the stored file is the same" {
+  archive_when_refused first
+}
+
+@test "a refused upload fails when the stored file differs" {
+  run archive_when_refused second
+  [ "$status" -eq 4 ]
+}
+
+@test "a refused upload fails when nothing is stored" {
+  # shellcheck disable=SC2016
+  run in_image refused "$RUN-refused-none" --rm -u postgres -- bash -c '
+    cd "$(mktemp -d)"
+    echo first >000000010000000000000001
+    mkdir bin
+    printf "#!/bin/sh\nexit 4\n" >bin/barman-cloud-wal-archive
+    chmod +x bin/barman-cloud-wal-archive
+    PATH="$PWD/bin:$PATH" archive-wal "$PWD/000000010000000000000001"
+  '
+  [ "$status" -eq 4 ]
+}
