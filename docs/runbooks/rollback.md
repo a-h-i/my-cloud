@@ -7,7 +7,7 @@ On the server:
 1. Stop automatic changes and the app:
 
    ```sh
-   sudo systemctl stop my-cloud-apply.timer
+   sudo systemctl stop my-cloud-apply.timer my-cloud-apply.service
    cd /srv/my-cloud/stack && sudo docker compose stop wiki
    ```
 

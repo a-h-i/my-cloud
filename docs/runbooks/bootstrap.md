@@ -16,6 +16,8 @@ You need this repository with the admin secrets, `mise install` done, and a fres
    mise exec -- sops exec-env secrets/admin.sops.env 'tofu -chdir=infra init && tofu -chdir=infra apply'
    ```
 
+   Commit and merge that file: without it, the next `tofu apply` would delete the record.
+
 3. Wait until `dig +short wiki.ahm3dhisham.com` prints the address. Let's Encrypt needs it.
 
 4. Set up the server. This applies `main` from GitHub, not your local files, so merge first:
@@ -26,7 +28,7 @@ You need this repository with the admin secrets, `mise install` done, and a fres
 
    On an older Fedora release it upgrades and reboots first, which takes a while, and then continues by itself.
 
-5. Open `https://wiki.ahm3dhisham.com` and log in with `wiki_admin_email` and `wiki_admin_password` from `ansible/secrets.sops.yaml`.
+5. Open `https://wiki.ahm3dhisham.com` and log in with `wiki_admin_email` and `wiki_admin_password` from `ansible/secrets.sops.yaml`. Then do [the wiki's settings](wiki-settings.md) right away: until then they are Wiki.js's defaults, on the open internet.
 
 From then on the server applies `main` within five minutes of a merge, and again every hour.
 
