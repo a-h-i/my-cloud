@@ -35,7 +35,7 @@
 
 | Before task | What |
 |---|---|
-| 1 | A new personal age key in `~/.config/sops/age/keys.txt`, also saved in the password manager (done 2026-12-17) |
+| 1 | A new personal age key in `~/.config/sops/age/keys.txt` (done 2026-12-17), also saved in the password manager |
 | 3 | An R2 bucket `a-h-i-cloud-tofu-state` in the EU jurisdiction, an R2 "Admin Read & Write" API token, and an AWS access key limited to the `ahm3dhisham.com` zone; after the first apply, one "Object Read & Write" token per backup bucket |
 | 6 | A Healthchecks.io account and its ping key |
 | 8 | The Renovate GitHub App from autark8s installed on `my-cloud`, and its private key |
