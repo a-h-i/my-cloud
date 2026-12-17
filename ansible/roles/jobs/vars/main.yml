@@ -1,0 +1,7 @@
+# The schedules match the checks in infra/healthchecks.tf.
+jobs_scheduled:
+  - { name: archiving, calendar: "*-*-* *:0/5:00", command: my-cloud-check-archiving }
+  - { name: wiki, calendar: "*-*-* *:2/5:00", command: my-cloud-check-wiki }
+  - { name: base-backup, calendar: "*-*-* 02:00:00", command: docker compose exec -T -u postgres postgres base-backup }
+  - { name: restore-check, calendar: "Sun *-*-* 04:30:00", command: my-cloud-restore-check }
+  - { name: os, calendar: "*-*-* 12:00:00", command: my-cloud-check-os }

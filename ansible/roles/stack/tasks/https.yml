@@ -1,0 +1,49 @@
+- name: Create a temporary certificate so nginx can start
+  ansible.builtin.shell:
+    cmd: |
+      set -eu
+      mkdir -p temporary
+      openssl req -x509 -newkey ec -pkeyopt ec_paramgen_curve:P-256 -nodes -days 30 \
+        -subj "/CN=temporary" -keyout temporary/privkey.pem -out temporary/fullchain.pem
+      ln -s temporary current
+    chdir: /srv/my-cloud/certificates
+    creates: /srv/my-cloud/certificates/current
+
+- name: Start nginx
+  community.docker.docker_compose_v2:
+    project_src: /srv/my-cloud/stack
+    services: [nginx]
+    wait: true
+
+- name: Install the certificate renewal command
+  ansible.builtin.template:
+    src: renew-certificates.j2
+    dest: /usr/local/bin/my-cloud-renew-certificates
+    mode: "0755"
+
+- name: Install the certificate renewal timer
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /etc/systemd/system/{{ item }}
+    mode: "0644"
+  loop: [my-cloud-certificates.service, my-cloud-certificates.timer]
+
+- name: Apply a changed nginx configuration now
+  ansible.builtin.meta: flush_handlers
+
+- name: Look at the certificate in use
+  ansible.builtin.stat:
+    path: /srv/my-cloud/certificates/current
+  register: stack_certificate
+
+- name: Get the first certificate
+  when: stack_certificate.stat.lnk_target == 'temporary'
+  ansible.builtin.command: my-cloud-renew-certificates
+  changed_when: true
+
+- name: Start the certificate renewal timer
+  ansible.builtin.systemd_service:
+    name: my-cloud-certificates.timer
+    enabled: true
+    state: started
+    daemon_reload: true

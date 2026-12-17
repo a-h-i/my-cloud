@@ -1,0 +1,10 @@
+[Unit]
+Description=my-cloud: apply the repository
+
+[Timer]
+OnCalendar=*-*-* *:4/5:00 UTC
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

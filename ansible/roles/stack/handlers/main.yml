@@ -1,0 +1,8 @@
+- name: Recreate nginx
+  # Handlers also run after a failure, and nginx can't start without a certificate.
+  when: stack_old_certificate.stat.exists
+  community.docker.docker_compose_v2:
+    project_src: /srv/my-cloud/stack
+    services: [nginx]
+    recreate: always
+    wait: true

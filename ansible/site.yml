@@ -1,0 +1,30 @@
+- name: Set up the server this runs on
+  hosts: all
+  become: true
+  force_handlers: true
+  vars_files:
+    - vars.yml
+  tasks:
+    - name: Set up the operating system
+      ansible.builtin.import_role:
+        name: base
+
+    - name: Read the secrets
+      when: secrets_from_repository | default(true) | bool
+      community.sops.load_vars:
+        file: "{{ playbook_dir }}/secrets.sops.yaml"
+        sops_binary: /usr/local/bin/sops
+        age_keyfile: /etc/my-cloud/age.key
+      no_log: true
+
+    - name: Run the containers
+      ansible.builtin.import_role:
+        name: stack
+
+    - name: Schedule the backups and checks
+      ansible.builtin.import_role:
+        name: jobs
+
+    - name: Keep applying the repository
+      ansible.builtin.import_role:
+        name: gitops

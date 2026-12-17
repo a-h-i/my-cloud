@@ -6,6 +6,10 @@ terraform {
       source  = "hashicorp/aws"
       version = "6.75.0"
     }
+    healthchecksio = {
+      source  = "kristofferahl/healthchecksio"
+      version = "2.3.0"
+    }
   }
 
   # AWS_ENDPOINT_URL_S3, AWS_ACCESS_KEY_ID and AWS_SECRET_ACCESS_KEY name R2's EU endpoint and key.

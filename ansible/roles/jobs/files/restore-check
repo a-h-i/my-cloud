@@ -1,0 +1,37 @@
+#!/usr/bin/env bash
+# my-cloud-restore-check: restore the newest backup into a throwaway container and check that its data is complete and recent.
+set -euo pipefail
+
+name=my-cloud-restore-check
+run=(docker run -v "$name:/var/lib/postgresql" --env-file /srv/my-cloud/secrets/postgres.env)
+pgdata=/var/lib/postgresql/18/docker
+clean_up() {
+  docker rm -f "$name" >/dev/null 2>&1 || true
+  docker volume rm -f "$name" >/dev/null 2>&1 || true
+}
+sql() { docker exec "$name" psql -h 127.0.0.1 -U postgres -v ON_ERROR_STOP=1 -Atc "$2" "$1"; }
+
+clean_up
+trap clean_up EXIT
+# shellcheck disable=SC2016
+"${run[@]}" --rm -u postgres my-cloud-postgres sh -c 'restore-into "$1" "$BACKUP_SERVER"' restore "$pgdata"
+"${run[@]}" -d --name "$name" my-cloud-postgres \
+  postgres -c config_file=/etc/postgresql/postgresql.conf -c archive_mode=off >/dev/null
+
+for _ in $(seq 720); do
+  if [ "$(sql postgres 'select pg_is_in_recovery()' 2>/dev/null)" = f ]; then break; fi
+  if [ "$(docker inspect -f '{{.State.Running}}' "$name")" != true ]; then
+    docker logs --tail 20 "$name"
+    exit 1
+  fi
+  sleep 5
+done
+
+for app in $APPS; do sql "$app" 'select 1' >/dev/null; done
+pages=$(sql wiki 'select count(*) from wiki.pages')
+age=$(sql postgres 'select extract(epoch from now() - at)::int from heartbeat')
+if [ "$age" -gt 900 ]; then
+  echo "the newest restored data is $age seconds old"
+  exit 1
+fi
+echo "restored $pages wiki pages; the newest data is $age seconds old"

@@ -110,3 +110,37 @@
 - Decision: the repository becomes public, licensed under GPL v3. Decided by: Ahmed.
 - Replaces: the private repository decided on 2026-12-16.
 - Cost (raised by Claude): the encrypted secrets can be copied and kept by anyone, so a leaked age key means replacing every secret it could read.
+
+## Server tests run in VMs on gobag (2026-12-17)
+
+- Decision: the server setup is tested on `gobag`, where Claude may use sudo. Decided by: Ahmed.
+- How: in throwaway VMs on it, never on gobag itself (Claude's proposal), because the tests reboot, upgrade and change SSH and the firewall, and gobag runs other work.
+
+## main is protected, and the deploy key is dropped (2026-12-17)
+
+- Decision: changes to `main` need a pull request with a passing check; no force pushes or deletion. Decided by: Ahmed.
+- The server reads the public repository without a deploy key.
+
+## nginx with certbot instead of Caddy (2026-12-17)
+
+- Decision: nginx in front, with Let's Encrypt certificates from certbot. Decided by: Ahmed.
+- Replaces: Caddy, which was in the approved design.
+- Cost (raised by Claude): renewal, reloads and the first certificate are ours to set up and test.
+- HTTP/3 is left out (Claude's proposal): it needs an extra open port and brings a small wiki little.
+
+## Certificates are proven over port 80 (2026-12-17)
+
+- Decision: certbot uses the port 80 challenge and registers with an email address Ahmed chose. Decided by: Ahmed.
+- Rejected: DNS TXT records through Route 53. They would allow wildcard certificates and internal-only apps, but need an AWS key on the server.
+- The address is kept in the encrypted secrets (Claude's proposal), because the repository is public.
+
+## The Fedora upgrade is not tested (2026-12-17)
+
+- Decision: no VM test for the release upgrade. Decided by: Ahmed.
+- Why: upgrading is Fedora's code, not ours. Our check that refuses a wrong release number is still tested.
+
+## Every password is locked (2026-12-17)
+
+- Decision: the playbook locks the password of every account, not only SSH password logins. Decided by: Ahmed.
+- Why: the server is reachable from the internet, and keys cover every login it needs.
+- Cost: the provider's web console can't log in either; when SSH breaks, its rescue mode is the way in.

@@ -1,0 +1,25 @@
+- name: Install the apply command
+  ansible.builtin.copy:
+    src: my-cloud-apply
+    dest: /usr/local/bin/my-cloud-apply
+    mode: "0755"
+
+- name: Install the apply service
+  ansible.builtin.template:
+    src: my-cloud-apply.service.j2
+    dest: /etc/systemd/system/my-cloud-apply.service
+    mode: "0644"
+
+- name: Install the apply timer
+  ansible.builtin.copy:
+    src: my-cloud-apply.timer
+    dest: /etc/systemd/system/my-cloud-apply.timer
+    mode: "0644"
+  register: gitops_timer
+
+- name: Start the apply timer
+  ansible.builtin.systemd_service:
+    name: my-cloud-apply.timer
+    enabled: true
+    state: "{{ 'restarted' if gitops_timer.changed else 'started' }}"
+    daemon_reload: true

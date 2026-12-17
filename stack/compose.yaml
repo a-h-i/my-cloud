@@ -1,0 +1,61 @@
+name: my-cloud
+
+services:
+  nginx:
+    image: nginx:1.30.9-alpine@sha256:83cc137be6094da4a311e2882a048eb15d463ff06250f4c05dd611d27468bdce
+    restart: unless-stopped
+    ports:
+      - "80:80"
+      - "443:443"
+    environment:
+      WIKI_HOST: ${WIKI_HOST:?}
+    volumes:
+      - ./nginx:/etc/nginx/templates:ro,z
+      - /srv/my-cloud/certificates:/etc/letsencrypt:ro,z
+      - /srv/my-cloud/acme:/var/www/acme:ro,z
+    healthcheck:
+      test: ["CMD", "nc", "-z", "127.0.0.1", "443"]
+      interval: 10s
+
+  wiki:
+    image: ghcr.io/requarks/wiki:3.10.0@sha256:47cb6f7c5020042ff7d073060338f7a916887e3d28e07ca6cfc4d4fdd3a7ad27
+    restart: unless-stopped
+    depends_on:
+      postgres:
+        condition: service_healthy
+    environment:
+      DB_HOST: postgres
+      DB_USER: wiki
+      DB_NAME: wiki
+      DB_PASS_FILE: /run/secrets/db_password
+    env_file: [{ path: /srv/my-cloud/secrets/wiki.env, format: raw }]
+    volumes:
+      - /srv/my-cloud/secrets/wiki_db_password:/run/secrets/db_password:ro,Z
+    healthcheck:
+      test: ["CMD", "curl", "-fsS", "-o", "/dev/null", "http://127.0.0.1:3000/_ready"]
+      interval: 10s
+      timeout: 5s
+      start_period: 5m
+      start_interval: 2s
+
+  postgres:
+    image: my-cloud-postgres
+    build: ./postgres
+    restart: unless-stopped
+    stop_grace_period: 2m
+    shm_size: 128m
+    env_file: [{ path: /srv/my-cloud/secrets/postgres.env, format: raw }]
+    volumes:
+      - /srv/my-cloud/postgres:/var/lib/postgresql:Z
+    healthcheck:
+      test: ["CMD-SHELL", "[ \"$$(psql -h 127.0.0.1 -U postgres -Atc 'select pg_is_in_recovery()')\" = f ]"]
+      interval: 10s
+      start_period: 1h
+      start_interval: 2s
+
+  certbot:
+    image: certbot/certbot:v5.12.0@sha256:dcbbd3a80e18b7f36b2c901ccacf48902a6403feab191f8cc9807a106bd0b52c
+    profiles: [on-demand]
+    volumes:
+      - /srv/my-cloud/certificates:/etc/letsencrypt:z
+      - /srv/my-cloud/acme:/var/www/acme:z

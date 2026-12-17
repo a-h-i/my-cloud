@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# down: delete the test VM, its disk and the downloaded images.
+set -euo pipefail
+
+# shellcheck source=tests/vm/common.bash
+. "$(dirname "$0")/common.bash"
+
+vm_delete
+# shellcheck disable=SC2016
+ssh "$VM_HOST" 'rm -rf "$HOME/.cache/my-cloud-vm"'

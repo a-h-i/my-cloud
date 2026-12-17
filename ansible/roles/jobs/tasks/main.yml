@@ -1,0 +1,63 @@
+- name: Install the job commands
+  ansible.builtin.copy:
+    src: "{{ item }}"
+    dest: /usr/local/bin/my-cloud-{{ item }}
+    mode: "0755"
+  loop: [with-ping, check-archiving, check-wiki, check-os, restore-check]
+
+- name: Create the configuration folder
+  ansible.builtin.file:
+    path: /etc/my-cloud
+    state: directory
+    mode: "0700"
+
+- name: Write the jobs' settings
+  ansible.builtin.template:
+    src: jobs.env.j2
+    dest: /etc/my-cloud/jobs.env
+    mode: "0600"
+  no_log: true
+
+- name: Install the job services
+  ansible.builtin.template:
+    src: job.service.j2
+    dest: /etc/systemd/system/my-cloud-{{ item.name }}.service
+    mode: "0644"
+  loop: "{{ jobs_scheduled }}"
+
+- name: Install the job timers
+  ansible.builtin.template:
+    src: job.timer.j2
+    dest: /etc/systemd/system/my-cloud-{{ item.name }}.timer
+    mode: "0644"
+  loop: "{{ jobs_scheduled }}"
+  register: jobs_timers
+
+- name: Start the job timers
+  ansible.builtin.systemd_service:
+    name: my-cloud-{{ item.item.name }}.timer
+    enabled: true
+    state: "{{ 'restarted' if item.changed else 'started' }}"
+    daemon_reload: true
+  loop: "{{ jobs_timers.results }}"
+  loop_control:
+    label: "{{ item.item.name }}"
+
+- name: Look for the mark of the first full backup
+  ansible.builtin.stat:
+    path: /srv/my-cloud/first-backup-taken
+  register: jobs_first_backup
+
+- name: Take the first full backup
+  when: not jobs_first_backup.stat.exists
+  block:
+    - name: Run the backup
+      ansible.builtin.systemd_service:
+        name: my-cloud-base-backup.service
+        state: started
+
+    - name: Leave the mark
+      ansible.builtin.copy:
+        content: ""
+        dest: /srv/my-cloud/first-backup-taken
+        mode: "0644"

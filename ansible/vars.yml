@@ -1,0 +1,18 @@
+fedora_release: 45
+sops_version: 3.13.3
+sops_checksum: sha256:e5bec3346a873ae91d871550f3e698c1aad962aff462a080e40f25fde17fef6b
+
+wiki_host: wiki.ahm3dhisham.com
+apps: [wiki]
+
+backup_bucket: my-cloud-backup
+# Names this server's backups; a rebuilt server needs a new one.
+backup_server_name: cloud-1
+
+acme_server: https://acme-v02.api.letsencrypt.org/directory
+acme_options: ""
+
+ping_url: https://hc-ping.com
+
+repository: https://github.com/a-h-i/my-cloud.git
+apply_options: ""

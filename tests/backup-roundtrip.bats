@@ -89,3 +89,25 @@ archive_when_refused() {
   '
   [ "$status" -eq 4 ]
 }
+
+@test "restore-wal reports a missing log file with 1, and an unreachable store so that Postgres stops" {
+  run in_image wal "$RUN-first" --rm -u postgres -- restore-wal 0000000100000000000000FF /tmp/wal
+  [ "$status" -eq 1 ]
+  run in_image wal "$RUN-first" --rm -u postgres -e BACKUP_ENDPOINT=http://127.0.0.1:9 -- restore-wal 000000010000000000000001 /tmp/wal
+  [ "$status" -eq 255 ]
+}
+
+@test "a server restored to a time can itself be restored to its newest data" {
+  restore timed "$BETWEEN"
+  start_postgres timed "$RUN-timed"
+  docker exec -u postgres "$RUN-timed" base-backup
+  sql timed "insert into t values ('newest')"
+  sql timed "select pg_switch_wal()"
+  for _ in $(seq 60); do
+    [ "$(sql timed "select count(*) from pg_ls_archive_statusdir() where name like '%.ready'")" != 0 ] || break
+    sleep 1
+  done
+  in_image last "$RUN-last" --rm -u postgres -- restore-into /var/lib/postgresql/18/docker "$RUN-timed"
+  start_postgres last "$RUN-last"
+  [ "$(sql last 'select v from t order by v')" = $'before\nnewest' ]
+}

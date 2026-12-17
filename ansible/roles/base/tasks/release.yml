@@ -1,0 +1,51 @@
+- name: Refuse a release that is not the running one or the next
+  ansible.builtin.assert:
+    that: fedora_release - ansible_facts['distribution_major_version'] | int in [0, 1]
+    fail_msg: >-
+      fedora_release is {{ fedora_release }} but the server runs {{ ansible_facts['distribution_major_version'] }};
+      only the next release can be installed
+
+- name: Look for an upgrade that was started
+  ansible.builtin.stat:
+    path: /var/lib/my-cloud/upgrading-to-{{ fedora_release }}
+  register: base_upgrade
+
+- name: Stop when the upgrade did not work
+  ansible.builtin.assert:
+    that: >-
+      not base_upgrade.stat.exists
+      or ansible_facts['distribution_major_version'] | int == fedora_release
+    fail_msg: >-
+      The upgrade to Fedora {{ fedora_release }} was started, but the server still runs
+      {{ ansible_facts['distribution_major_version'] }}. Look at "dnf5 offline log", then delete
+      /var/lib/my-cloud/upgrading-to-{{ fedora_release }} to try again.
+
+- name: Upgrade to the next release
+  when: ansible_facts['distribution_major_version'] | int < fedora_release
+  block:
+    - name: Bring the running release up to date
+      ansible.builtin.command: dnf5 -y upgrade --refresh
+      changed_when: true
+
+    - name: Download the next release
+      ansible.builtin.command: dnf5 -y system-upgrade download --releasever={{ fedora_release }}
+      changed_when: true
+
+    - name: Create the state folder
+      ansible.builtin.file:
+        path: /var/lib/my-cloud
+        state: directory
+        mode: "0755"
+
+    - name: Note that the upgrade was started
+      ansible.builtin.copy:
+        content: ""
+        dest: /var/lib/my-cloud/upgrading-to-{{ fedora_release }}
+        mode: "0644"
+
+    - name: Reboot into the upgrade
+      ansible.builtin.command: dnf5 -y system-upgrade reboot
+      changed_when: true
+
+    - name: End this run
+      ansible.builtin.meta: end_play

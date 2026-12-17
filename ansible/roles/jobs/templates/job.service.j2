@@ -1,0 +1,10 @@
+[Unit]
+Description=my-cloud: {{ item.name }}
+After=docker.service network-online.target
+Wants=network-online.target
+
+[Service]
+Type=oneshot
+EnvironmentFile=/etc/my-cloud/jobs.env
+WorkingDirectory=/srv/my-cloud/stack
+ExecStart=/usr/local/bin/my-cloud-with-ping {{ item.name }} {{ item.command }}
