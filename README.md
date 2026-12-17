@@ -9,7 +9,7 @@ A cheap personal cloud on one VPS, managed from this repository. It starts with 
 | Part | Choice |
 |---|---|
 | Server | one Fedora VPS that updates and reboots itself |
-| Apps | Docker Compose: Caddy, Wiki.js and one shared PostgreSQL 18 |
+| Apps | Docker Compose: nginx with Let's Encrypt certificates, Wiki.js and one shared PostgreSQL 18 |
 | Changes | the server applies `main` to itself with `ansible-pull` |
 | Backups | [Barman](https://pgbarman.org) ships the Postgres log to R2 at least once a minute while there are changes, plus a full backup every day |
 | Secrets | committed here, encrypted with [SOPS](https://getsops.io) and [age](https://age-encryption.org) |

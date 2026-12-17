@@ -4,16 +4,16 @@
 
 **Goal:** Wiki.js at `https://wiki.ahm3dhisham.com` on one self-updating Fedora VPS that applies this repository to itself and loses at most about 1 minute of data.
 
-**Architecture:** `ansible-pull` applies one playbook to the server it runs on. Docker Compose runs Caddy, Wiki.js and a shared PostgreSQL whose image carries Barman's cloud scripts and ships its log to a locked Cloudflare R2 bucket. OpenTofu, run from the workstation, owns the DNS record.
+**Architecture:** `ansible-pull` applies one playbook to the server it runs on. Docker Compose runs nginx, Wiki.js and a shared PostgreSQL whose image carries Barman's cloud scripts and ships its log to a locked Cloudflare R2 bucket. OpenTofu, run from the workstation, owns the DNS record.
 
-**Tech Stack:** Fedora 45, Ansible, Docker (`moby-engine`, `docker-compose`), PostgreSQL 18, Barman 3.21, Caddy 2, Wiki.js 3.10, OpenTofu 1.13, SOPS with age, mise, bats, Renovate.
+**Tech Stack:** Fedora 45, Ansible, Docker (`moby-engine`, `docker-compose`), PostgreSQL 18, Barman 3.21, nginx 1.30, certbot, Wiki.js 3.10, OpenTofu 1.13, SOPS with age, mise, bats, Renovate.
 
 **Spec:** `design/plans/wiki-hosting/design.md`
 
 ## Global Constraints
 
 - Every secret is committed, encrypted with SOPS. `secrets/admin.sops.env` is encrypted to Ahmed's age key only; `ansible/secrets.sops.yaml` to Ahmed's and the server's keys. A catch-all rule covers every other path with Ahmed's key.
-- Only Caddy publishes ports (80, 443/tcp, 443/udp). Host ports open: 22, 80, 443.
+- Only nginx publishes ports (80, 443/tcp). Host ports open: 22, 80, 443.
 - `archive_timeout = 60`. R2, EU jurisdiction: bucket lock 14 days, deleted at 15 days.
 - The server's R2 token is "Object Read & Write" on the production backup bucket only. Never an admin token.
 - OpenTofu state and plan files are never written unencrypted.
@@ -21,7 +21,7 @@
 - Images are pinned to an exact version and digest. No `latest`, no floating major tag.
 - SELinux stays enforcing; bind mounts carry `:Z`.
 - Comments are one line, describing the code as it is. Commits follow Conventional Commits and are pushed; nothing is committed on `main`.
-- Server paths: checkout `/var/lib/my-cloud/repo`, state `/var/lib/my-cloud`, data and rendered files `/srv/my-cloud`, server age key `/etc/my-cloud/age.key`, deploy key `/etc/my-cloud/deploy_key`.
+- Server paths: checkout `/var/lib/my-cloud/repo`, state `/var/lib/my-cloud`, data and rendered files `/srv/my-cloud`, server age key `/etc/my-cloud/age.key`.
 
 ## Review Focus
 
@@ -48,7 +48,7 @@
 | `mise.toml`, `scripts/check`, `.github/workflows/check.yaml` | pinned tools and the one check command, locally and in CI |
 | `.sops.yaml`, `scripts/check-recipients` | who can decrypt what, and the check that enforces it |
 | `infra/` | OpenTofu: DNS record |
-| `stack/compose.yaml`, `stack/Caddyfile` | the containers |
+| `stack/compose.yaml`, `stack/nginx/` | the containers and the nginx configuration |
 | `stack/postgres/` | Postgres image, its configuration, backup and restore commands |
 | `ansible/site.yml`, `ansible/vars.yml`, `ansible/roles/{base,stack,jobs,gitops}` | the server |
 | `scripts/bootstrap` | first run on a new server |
@@ -143,7 +143,7 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 - Test: `tests/vm/base.bats`
 
 **Interfaces:**
-- Produces: `ansible/vars.yml` with `fedora_release: 45`, `wiki_host`, `backup_server_name: cloud-1`, `apps: [wiki]`; `tests/vm/apply [ANSIBLE_ARGS]`, which copies the working tree into a fresh Fedora Cloud VM (2 vCPU, 4 GB, libvirt; release 45, or 44 with `tests/vm/up 44`) and runs the playbook there against the test bucket. `site.yml` loads `ansible/secrets.sops.yaml` with `community.sops.load_vars`, or the file in `secrets_file`.
+- Produces: `ansible/vars.yml` with `fedora_release: 45`, `wiki_host`, `backup_server_name: cloud-1`, `apps: [wiki]`; `tests/vm/apply [ANSIBLE_ARGS]`, which copies the working tree into a fresh Fedora Cloud VM on `gobag` (2 vCPU, 4 GB, libvirt user session; release 45) and runs the playbook there against the test bucket. `site.yml` loads `ansible/secrets.sops.yaml` with `community.sops.load_vars`, or the file in `secrets_file`.
 
 - [ ] **Step 1: Write the failing tests** in `tests/vm/base.bats`:
   - `a second run changes nothing`: the recap says `changed=0`
@@ -154,33 +154,37 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 - [ ] **Step 2:** `tests/vm/up && bats tests/vm/base.bats`. Expected: failures.
 - [ ] **Step 3:** Write the `base` role: packages `moby-engine`, `docker-compose`, `docker-buildx`, `age`, `ansible`, `dnf5-plugin-automatic` from Fedora; `sops` 3.13.3 from its GitHub release, checked against the published checksums; an sshd drop-in validated with `sshd -t`; firewalld; `dnf5-automatic.timer` at 03:00 UTC; Docker enabled, with logs capped at 3 files of 10 MB per container.
 - [ ] **Step 4:** Add the release upgrade as the playbook's first task: when the running release is lower than `fedora_release`, `dnf5 system-upgrade download` to it and reboot into the upgrade, which ends that run. Skipping a release, or a lower number, fails with a message.
-- [ ] **Step 5:** `bats tests/vm/base.bats`. Expected: passes. Then `tests/vm/up 44` and apply twice. Expected: the first run brings the VM back on Fedora 45, the second sets it up, and the tests pass.
+- [ ] **Step 5:** `bats tests/vm/base.bats`. Expected: passes. The upgrade itself is not tested: it is Fedora's, and its first real run is on the empty server.
 - [ ] **Step 6:** Commit: `feat(server): set up Fedora with automatic updates and reboots`.
 
 ### Task 5: The wiki stack
 
 **Files:**
-- Create: `stack/compose.yaml`, `stack/Caddyfile`, `ansible/roles/stack/`
+- Create: `stack/compose.yaml`, `stack/nginx/`, `ansible/roles/stack/`
 - Test: `tests/vm/stack.bats`
 
 **Interfaces:**
 - Consumes: the image commands from Task 2; `apps` and `backup_server_name` from Task 4.
-- Produces: compose project `my-cloud` with services `caddy`, `postgres`, `wiki`; Postgres data in `/srv/my-cloud/postgres`; dumps in `/srv/my-cloud/dumps/APP-OLDVERSION-TIME.dump`, newest 5 kept per app. Playbook variable `database_init`, unset by default: `fresh`, or `restore` with `restore_from=SERVER_NAME` and optional `restore_time`.
+- Produces: compose project `my-cloud` with services `nginx`, `postgres`, `wiki`, and `certbot`, which runs only on demand; Postgres data in `/srv/my-cloud/postgres`; dumps in `/srv/my-cloud/dumps/APP-OLDVERSION-TIME.dump`, newest 5 kept per app. Playbook variable `database_init`, unset by default: `fresh`, or `restore` with `restore_from=SERVER_NAME` and optional `restore_time`.
 
-- [ ] **Step 1: Write the failing tests** in `tests/vm/stack.bats`, with `wiki_host=wiki.test` and Caddy's internal certificates:
+- [ ] **Step 1: Write the failing tests** in `tests/vm/stack.bats`, with `wiki_host=wiki.test` and certificates from Pebble, Let's Encrypt's test server, run in the VM:
   - `no data and no database_init stops the playbook`: fails with a message naming both choices; no container running, no data directory
   - `fresh starts the wiki`: `https://wiki.test/_ready` returns 200
   - `fresh refuses a backup name already in use`
   - `restore brings back a page after the VM is destroyed`
-  - `only Caddy publishes ports`
+  - `only nginx publishes ports`
+  - `the first run ends with a certificate from the ACME server, not the temporary one`
+  - `a renewed certificate is served without restarting nginx`
+  - `a 20 MB upload passes nginx`
+  - `nginx finds the wiki again after its container is replaced`
   - `everything is back after a reboot`: reboot, then `/_ready` returns 200 within 3 minutes without a login
   - `an app update dumps its database first`: change the wiki from 3.9.0 to 3.10.0; a `wiki-3.9.0-*.dump` exists and `pg_restore -l` reads it
   - `a wiki that never becomes ready fails the run`: use a bad image command; the playbook fails and the dump exists
 - [ ] **Step 2:** `bats tests/vm/stack.bats`. Expected: failures.
-- [ ] **Step 3:** Write `compose.yaml`: `restart: unless-stopped` everywhere; health checks with `pg_isready` and `/_ready`; Wiki.js gets `DB_PASS_FILE`, and `ADMIN_EMAIL` and `ADMIN_PASS` for its first start. The Caddyfile proxies `{$WIKI_HOST}` to `wiki:3000` and sets HSTS.
+- [ ] **Step 3:** Write `compose.yaml`: `restart: unless-stopped` everywhere; health checks with `pg_isready` and `/_ready`; Wiki.js gets `DB_PASS_FILE`, and `ADMIN_EMAIL` and `ADMIN_PASS` for its first start. nginx redirects HTTP to HTTPS except for the challenge folder, proxies `wiki_host` to `wiki:3000` with the forwarded headers and WebSocket support, sends MCP responses unbuffered, looks the container up again when its address changes, and sets HSTS. `certbot` uses the webroot method; a timer renews twice a day and reloads nginx.
 - [ ] **Step 4:** Write the `stack` role in this order: database guard, `assert-empty-archive` or `restore-into`, build the image, start Postgres, `ensure-db` for each app, then per app whose image changed: stop it, dump it, start the new version and wait until healthy (5 minutes at most).
-- [ ] **Step 5:** `bats tests/vm/stack.bats`. Expected: 8 passes. Record memory use with the wiki idle and during an MCP page write in `reports/memory.md`; tell Ahmed if less than 500 MB is free.
-- [ ] **Step 6:** Commit: `feat(stack): run Wiki.js behind Caddy on a shared Postgres`.
+- [ ] **Step 5:** `bats tests/vm/stack.bats`. Expected: 12 passes. Record memory use with the wiki idle and during an MCP page write in `reports/memory.md`; tell Ahmed if less than 500 MB is free.
+- [ ] **Step 6:** Commit: `feat(stack): run Wiki.js behind nginx on a shared Postgres`.
 
 ### Task 6: Scheduled backups, restore checks and alerts
 
@@ -199,7 +203,7 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 | `restore-check` | Sunday 04:30 UTC | 3 h | see Step 3 |
 | `os` | daily 12:00 UTC | 2 h | the last `dnf5-automatic` run failed, or `SUPPORT_END` in `/etc/os-release` is under 60 days away |
 | `apply` | every run of Task 7 | 2 h | the playbook fails |
-| `wiki` | every 5 min | 10 min | `https://wiki.ahm3dhisham.com/_ready`, through Caddy and with certificate checks, does not return 200 |
+| `wiki` | every 5 min | 10 min | `https://wiki.ahm3dhisham.com/_ready`, through nginx and with certificate checks, does not return 200, or the certificate has under 14 days left |
 
 - [ ] **Step 1: Write the failing tests.** `with-ping.bats`, with a stub `curl`: success pings the slug; failure pings `/fail` and returns the command's status; an unreachable service keeps status 0. `jobs.bats`:
   - `a blocked bucket fails the archiving check within 10 minutes while the wiki still answers`
@@ -218,7 +222,7 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 - Test: `tests/my-cloud-apply.bats`, `tests/vm/gitops.bats`
 
 **Interfaces:**
-- Produces: `my-cloud-apply [ANSIBLE_ARGS]`, run every 5 minutes under a lock. It compares `main` on GitHub with `/var/lib/my-cloud/applied`, the last commit that succeeded. It runs `ansible-pull --clean` through `with-ping apply` when they differ or the last success is over 55 minutes old. `scripts/bootstrap HOST [ANSIBLE_ARGS]`, run from the workstation, installs Ansible, git, age and sops, places the two keys and runs the first apply. When that run ends in a release upgrade, it waits for the server to come back and applies again with the same arguments.
+- Produces: `my-cloud-apply [ANSIBLE_ARGS]`, run every 5 minutes under a lock. It compares `main` on GitHub with `/var/lib/my-cloud/applied`, the last commit that succeeded. It runs `ansible-pull --clean` through `with-ping apply` when they differ or the last success is over 55 minutes old. `scripts/bootstrap HOST [ANSIBLE_ARGS]`, run from the workstation, installs Ansible, git, age and sops, places the age key and runs the first apply. When that run ends in a release upgrade, it waits for the server to come back and applies again with the same arguments.
 
 - [ ] **Step 1: Write the failing tests.** `my-cloud-apply.bats`, with stub `git` and `ansible-pull`:
   - `nothing new within the hour does not run Ansible`
@@ -232,7 +236,7 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
   - `a hand-edited managed file is put back by the hourly run`
   - `a broken commit leaves the wiki answering, and the next good commit applies`
 - [ ] **Step 2:** Run both files. Expected: failures.
-- [ ] **Step 3:** Implement. GitHub's SSH host keys are pinned in a `known_hosts` file from the repository.
+- [ ] **Step 3:** Implement. It reads the public repository over HTTPS.
 - [ ] **Step 4:** Run both files. Expected: passes. Commit: `feat(gitops): apply main to the server every five minutes`.
 
 ### Task 8: Renovate
@@ -243,7 +247,7 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 - [ ] **Step 1:** Write `renovate.yaml` after autark8s's: every 3 hours and on demand, acting as the GitHub App. Keep the app's private key in `secrets/admin.sops.env` and copy it to the Actions secret with `gh secret set`.
 - [ ] **Step 2:** Write `renovate.json`: digests pinned; minor, patch and digest updates merged by Renovate itself once checks pass (`automerge: true`, `platformAutomerge: false`, because GitHub's own auto-merge needs branch protection, which a free private repository lacks); majors left open; a 3-day minimum release age, except for `ghcr.io/requarks/wiki`, which has none. Custom managers cover the Barman package, the `sops` version and `fedora_release` (datasource `endoflife-date`, never merged automatically).
 - [ ] **Step 3:** `npx --yes --package renovate renovate-config-validator`. Expected: valid.
-- [ ] **Step 4:** Merge, run the workflow by hand, and check that the dashboard issue lists the three images, Barman, sops and Fedora. Commit: `ci: update pinned versions with Renovate`.
+- [ ] **Step 4:** Merge, run the workflow by hand, and check that the dashboard issue lists the four images, Barman, sops and Fedora. Commit: `ci: update pinned versions with Renovate`.
 
 A merge waits for the Renovate run after the checks pass, so a wiki release reaches the server within about 6 hours.
 
@@ -254,7 +258,7 @@ A merge waits for the Renovate run after the checks pass, so a wiki release reac
 - Create: `infra/production.auto.tfvars` (`server_ipv4`)
 
 - [ ] **Step 1:** Set `server_ipv4`, run `tofu apply`. Expected: one record created. `dig +short wiki.ahm3dhisham.com` returns the address.
-- [ ] **Step 2:** Add the server's read-only deploy key to GitHub, then `scripts/bootstrap HOST -e database_init=fresh`. Expected: the server upgrades from 44 to 45 first, then `https://wiki.ahm3dhisham.com/_ready` returns 200 with a valid certificate.
+- [ ] **Step 2:** Run `scripts/bootstrap HOST -e database_init=fresh`. Expected: the server upgrades from 44 to 45 first, then `https://wiki.ahm3dhisham.com/_ready` returns 200 with a valid certificate.
 - [ ] **Step 3:** Set in the admin area, and record in `wiki-settings.md`: Trust X-Forwarded-* on; self-registration off; guests group without read access; 2FA required on every group; API, personal tokens and MCP on, with the asset and destructive MCP tools off; a normal account for daily and AI use.
 - [ ] **Step 4:** Check signed out: the home page shows only the login, a known page's URL and `/_mcp` without a token reveal nothing. Check that an account without 2FA is stopped at setup.
 - [ ] **Step 5:** Connect Claude Code with `claude mcp add --transport http wiki https://wiki.ahm3dhisham.com/_mcp` and a token limited to MCP and page read/write, and claude.ai as a custom connector. From each: find, create and update a page.

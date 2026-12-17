@@ -84,9 +84,9 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 
 - One Ansible playbook describes the whole server: system packages, SSH, firewall, Docker, the Compose stack, timers and alerts. The server runs it on itself with `ansible-pull`.
 - Every 5 minutes it checks `main` and applies a new commit. Once an hour it applies the playbook even without a new commit, which reverts manual changes and retries a failed run.
-- The server reads the repository with a read-only deploy key. GitHub holds no login to the server.
-- Anyone who can push to `main` controls the server, so the GitHub account needs strong 2FA.
-- **Bootstrap, by hand, once per server:** install Ansible, place the server's age key and the deploy key, run `ansible-pull` the first time.
+- The repository is public, so the server reads it without a key. GitHub holds no login to the server.
+- Anyone who can push to `main` controls the server, so the GitHub account needs strong 2FA. A rule on `main` requires a pull request with a passing check.
+- **Bootstrap, by hand, once per server:** install Ansible, place the server's age key, run `ansible-pull` the first time.
 - **An empty database is never created silently.** On a server without Postgres data, the playbook stops until told either to start fresh or to restore. Otherwise a rebuilt server would come up with an empty wiki.
 - **Not managed by the loop:** ordering the VPS; DNS, which is OpenTofu run from the workstation; the R2 buckets, made in the dashboard; settings made inside Wiki.js, which live in its database and are backed up with it.
 
@@ -94,18 +94,27 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 
 | Container | Role |
 |---|---|
-| Caddy | HTTPS certificates and routing; the only published ports |
-| Wiki.js | `ghcr.io/requarks/wiki`, exact version pinned; reachable only through Caddy |
+| nginx | HTTPS and routing; the only published ports (80 and 443, no HTTP/3) |
+| certbot | gets and renews Let's Encrypt certificates; runs from a timer, not permanently |
+| Wiki.js | `ghcr.io/requarks/wiki`, exact version pinned; reachable only through nginx |
 | PostgreSQL 18 | Custom image built on the server: the official one, version pinned, plus `barman-cli-cloud`; never published |
 
 - Each app has its own database and role in the shared Postgres. No app uses the superuser.
 - Wiki.js needs the `ltree` and `pg_trgm` extensions, created ahead of time if its role may not create them.
 - Wiki.js pages and uploads are stored in Postgres (checked in the 3.10.0 source). Its data directory is a cache and is not backed up. No Git or disk storage target is enabled.
 
+### Certificates
+
+- certbot proves control of the name over port 80: nginx serves the challenge files that certbot writes to a shared folder. The server therefore needs no DNS credentials.
+- nginx can't start HTTPS without a certificate, so the first run gives it a temporary self-signed one, which certbot's replaces.
+- A timer tries to renew twice a day, and nginx reloads when a certificate changed.
+- The `wiki` check also fails when the certificate has under 14 days left, so a broken renewal raises an alert before visitors notice.
+- certbot registers with an address from the encrypted server secrets (`acme_email`).
+
 ### Wiki access
 
 - Local accounts with self-registration off. 2FA is enforced at group level. The guests group has no read permission.
-- "Trust X-Forwarded-* Proxy Headers" is on, since Caddy sits in front.
+- "Trust X-Forwarded-* Proxy Headers" is on, since nginx sits in front.
 - MCP is enabled, with its move, delete and upload tools left off (the default).
 - Claude Code uses a personal access token limited to the MCP scope and page read/write. claude.ai uses the built-in OAuth.
 - AI access goes through a normal account, not the administrator **(Claude's call)**.
@@ -169,4 +178,4 @@ n8n fits 1 with its binary data mode set to `database`. Its encryption key goes 
 
 ## Left to the builder
 
-Script languages, file layout, Caddy configuration, Postgres tuning for 4 GB, timer schedules, the repository's checks, and how the checks are written.
+Script languages, file layout, nginx configuration, Postgres tuning for 4 GB, timer schedules, the repository's checks, and how the checks are written.
