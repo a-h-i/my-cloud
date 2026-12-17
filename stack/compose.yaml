@@ -28,7 +28,7 @@ services:
       DB_USER: wiki
       DB_NAME: wiki
       DB_PASS_FILE: /run/secrets/db_password
-    env_file: /srv/my-cloud/secrets/wiki.env
+    env_file: [{ path: /srv/my-cloud/secrets/wiki.env, format: raw }]
     volumes:
       - /srv/my-cloud/secrets/wiki_db_password:/run/secrets/db_password:ro,Z
     healthcheck:
@@ -44,7 +44,7 @@ services:
     restart: unless-stopped
     stop_grace_period: 2m
     shm_size: 128m
-    env_file: /srv/my-cloud/secrets/postgres.env
+    env_file: [{ path: /srv/my-cloud/secrets/postgres.env, format: raw }]
     volumes:
       - /srv/my-cloud/postgres:/var/lib/postgresql:Z
     healthcheck:

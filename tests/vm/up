@@ -52,7 +52,7 @@ backup_secret_access_key: $TEST_S3_KEY
 postgres_password: $(openssl rand -hex 16)
 wiki_db_password: $(openssl rand -hex 16)
 wiki_admin_email: admin@wiki.test
-wiki_admin_password: $(openssl rand -hex 16)
+wiki_admin_password: 'a\$HOME #$(openssl rand -hex 16)'
 acme_email: admin@wiki.test
 acme_server: https://172.17.0.1:14000/dir
 acme_options: --no-verify-ssl

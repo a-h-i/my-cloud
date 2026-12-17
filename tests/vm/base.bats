@@ -25,6 +25,14 @@ teardown_file() { "$BATS_TEST_DIRNAME/down"; }
   done
 }
 
+@test "a Fedora upgrade that did not work is not started again" {
+  vm 'sudo mkdir -p /var/lib/my-cloud && sudo touch /var/lib/my-cloud/upgrading-to-46'
+  run "$BATS_TEST_DIRNAME/apply" -e '{"fedora_release": 46}'
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"was started, but the server still runs"* ]]
+  [[ "$output" == *"changed=0 "* ]]
+}
+
 @test "password and root logins are off" {
   run vm sudo sshd -T
   [[ "${output,,}" == *"passwordauthentication no"* ]]

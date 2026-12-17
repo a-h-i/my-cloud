@@ -49,7 +49,7 @@ certificate() { vm "openssl s_client -connect 127.0.0.1:443 -servername wiki.tes
 
 @test "the administrator has the chosen password, not the default one" {
   hash=$(sql wiki "select value->>'password' from wiki.users, jsonb_each(auth) where email = 'admin@wiki.test'")
-  password=$(sed -n 's/^wiki_admin_password: //p' "$VM_STATE/vars.yaml")
+  password=$(sed -n "s/^wiki_admin_password: '\(.*\)'$/\1/p" "$VM_STATE/vars.yaml")
   check() { compose exec -T wiki node --input-type=module -e "import b from '/wiki/backend/node_modules/bcryptjs/index.js'; console.log(await b.compare('$1', '$hash'))"; }
   [ "$(check "$password")" = true ]
   [ "$(check 12345678)" = false ]
@@ -127,6 +127,19 @@ certificate() { vm "openssl s_client -connect 127.0.0.1:443 -servername wiki.tes
   vm sudo rm /srv/my-cloud/stack/compose.override.yaml
   apply
   [ "$(status_of /_ready)" = 200 ]
+}
+
+@test "a server refuses to continue under another backup name" {
+  run apply -e backup_server_name=another-server
+  [ "$status" -ne 0 ]
+  [[ "$output" == *"delete this one"* ]]
+  run ! vm 'sudo grep another-server /srv/my-cloud/secrets/postgres.env'
+}
+
+@test "passwords stay out of the system journal" {
+  password=$(sed -n 's/^wiki_db_password: //p' "$VM_STATE/vars.yaml")
+  [ -n "$password" ]
+  [ "$(vm "sudo journalctl --no-pager -o cat | grep -v COMMAND= | grep -c 'Invoked with.*$password' || true")" = 0 ]
 }
 
 @test "a new server refuses a used backup name, and restores under a new one" {

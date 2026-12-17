@@ -38,6 +38,13 @@ job() { vm "sudo systemctl start my-cloud-$1.service || { sudo journalctl -u my-
   job os
 }
 
+@test "the archiving check waits for Postgres after a reboot" {
+  compose stop postgres
+  vm 'sudo systemd-run --quiet --on-active=20 --working-directory=/srv/my-cloud/stack docker compose start postgres'
+  job archiving
+  compose up -d --wait
+}
+
 @test "the restore check passes on good backups and leaves nothing behind" {
   sleep 75
   job restore-check
@@ -46,9 +53,14 @@ job() { vm "sudo systemctl start my-cloud-$1.service || { sudo journalctl -u my-
 }
 
 @test "the restore check fails when the newest data is over 15 minutes old" {
-  vm sudo systemctl stop my-cloud-archiving.timer
+  vm sudo systemctl stop my-cloud-archiving.timer my-cloud-archiving.service
   sql postgres "update heartbeat set at = now() - interval '16 minutes'"
-  sleep 75
+  log_file=$(sql postgres 'select pg_walfile_name(pg_switch_wal())')
+  for _ in $(seq 60); do
+    if [ "$(sql postgres "select last_archived_wal >= '$log_file' from pg_stat_archiver")" = t ]; then break; fi
+    sleep 2
+  done
+  [ "$(sql postgres "select extract(epoch from now() - at)::int > 900 from heartbeat")" = t ]
   run job restore-check
   [ "$status" -ne 0 ]
   [[ "$output" == *"the newest restored data is"* ]]

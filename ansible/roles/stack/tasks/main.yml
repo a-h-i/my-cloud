@@ -26,6 +26,21 @@
       This server has no database. Run again with database_init=fresh for an empty one, or with
       database_init=restore and restore_from=BACKUP_NAME to restore a backup.
 
+- name: Read the name this server's database backs up under
+  when: stack_database.stat.exists
+  ansible.builtin.command: cat /srv/my-cloud/backup-name
+  register: stack_backup_name
+  changed_when: false
+  failed_when: false
+
+- name: Refuse to continue another server's backups
+  when: stack_database.stat.exists and stack_backup_name.rc == 0
+  ansible.builtin.assert:
+    that: stack_backup_name.stdout == backup_server_name
+    fail_msg: >-
+      This server backs up as {{ stack_backup_name.stdout }}, but backup_server_name is {{ backup_server_name }}.
+      If another server replaced this one, delete this one.
+
 - name: Look for an existing certificate
   ansible.builtin.stat:
     path: /srv/my-cloud/certificates/current
@@ -103,6 +118,12 @@
   when: not stack_database.stat.exists
   ansible.builtin.import_tasks: database.yml
 
+- name: Remember the backup name
+  ansible.builtin.copy:
+    content: "{{ backup_server_name }}\n"
+    dest: /srv/my-cloud/backup-name
+    mode: "0644"
+
 - name: Start Postgres
   community.docker.docker_compose_v2:
     project_src: /srv/my-cloud/stack
@@ -118,6 +139,7 @@
     stdin: "{{ lookup('ansible.builtin.vars', item ~ '_db_password') }}"
   loop: "{{ apps }}"
   changed_when: false
+  no_log: true
 
 - name: Start each app, with a dump before an update
   ansible.builtin.command: my-cloud-update-app {{ item }}
