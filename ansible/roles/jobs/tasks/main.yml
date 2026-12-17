@@ -43,8 +43,21 @@
   loop_control:
     label: "{{ item.item.name }}"
 
-- name: Take the first full backup of a new database
-  when: not stack_database.stat.exists
-  ansible.builtin.systemd_service:
-    name: my-cloud-base-backup.service
-    state: started
+- name: Look for the mark of the first full backup
+  ansible.builtin.stat:
+    path: /srv/my-cloud/first-backup-taken
+  register: jobs_first_backup
+
+- name: Take the first full backup
+  when: not jobs_first_backup.stat.exists
+  block:
+    - name: Run the backup
+      ansible.builtin.systemd_service:
+        name: my-cloud-base-backup.service
+        state: started
+
+    - name: Leave the mark
+      ansible.builtin.copy:
+        content: ""
+        dest: /srv/my-cloud/first-backup-taken
+        mode: "0644"

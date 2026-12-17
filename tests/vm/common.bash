@@ -45,5 +45,5 @@ fresh_vm() {
   "$VM_DIR/up"
   vm 'sudo dnf5 -q -y install moby-engine docker-compose jq && sudo systemctl start docker'
   vm 'echo "{\"pebble\":{\"listenAddress\":\"0.0.0.0:14000\",\"managementListenAddress\":\"0.0.0.0:15000\",\"certificate\":\"test/certs/localhost/cert.pem\",\"privateKey\":\"test/certs/localhost/key.pem\",\"httpPort\":80,\"tlsPort\":443}}" >pebble.json'
-  vm 'sudo docker run -d --restart always --name pebble --add-host wiki.test:172.17.0.1 -p 14000:14000 -p 15000:15000 -e PEBBLE_VA_NOSLEEP=1 -v ./pebble.json:/pebble.json:ro,Z ghcr.io/letsencrypt/pebble:2.10.3 -config /pebble.json'
+  vm 'sudo docker run -d --restart always --name pebble --add-host wiki.test:172.17.0.1 -p 14000:14000 -p 15000:15000 -e PEBBLE_VA_NOSLEEP=1 -e PEBBLE_WFE_NONCEREJECT=0 -v ./pebble.json:/pebble.json:ro,Z ghcr.io/letsencrypt/pebble:2.10.3 -config /pebble.json'
 }

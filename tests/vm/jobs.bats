@@ -6,7 +6,10 @@ load common
 
 setup_file() {
   fresh_vm
-  apply -e database_init=fresh
+  # A first run that stops after creating the database, for want of a certificate.
+  run apply -e database_init=fresh -e acme_server=https://172.17.0.1:1/dir
+  [ "$status" -ne 0 ]
+  apply
   # The checks use the wiki's real address and trust, so the VM learns both.
   vm 'echo "127.0.0.1 wiki.test" | sudo tee -a /etc/hosts'
   vm 'curl -fsSk https://127.0.0.1:15000/roots/0 | sudo tee /etc/pki/ca-trust/source/anchors/pebble.pem >/dev/null && sudo update-ca-trust'
@@ -23,7 +26,7 @@ job() { vm "sudo systemctl start my-cloud-$1.service || { sudo journalctl -u my-
   done
 }
 
-@test "a new server takes its first full backup at once" {
+@test "a new server takes its first full backup at once, even when its first run failed" {
   # shellcheck disable=SC2016
   backups=$(compose exec -T -u postgres postgres sh -c 'barman-cloud-backup-list --endpoint-url "$BACKUP_ENDPOINT" --format json "s3://$BACKUP_BUCKET" "$BACKUP_SERVER"')
   [ "$(jq '[.backups_list[] | select(.status == "DONE")] | length' <<<"$backups")" -eq 1 ]
