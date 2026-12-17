@@ -11,7 +11,7 @@ while read -r f; do
   first=$(head -c 64 "$f" | tr -d '\0')
   [[ "$first" =~ ^#!.*(bash|sh|bats) ]] && shell+=("$f")
 done < <(files scripts stack ansible tests)
-[ "${#shell[@]}" -eq 0 ] || shellcheck "${shell[@]}"
+[ "${#shell[@]}" -eq 0 ] || shellcheck -x "${shell[@]}"
 
 mapfile -t dockerfiles < <(files '*Dockerfile')
 [ "${#dockerfiles[@]}" -eq 0 ] || hadolint "${dockerfiles[@]}"
