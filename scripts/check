@@ -1,0 +1,33 @@
+#!/usr/bin/env bash
+# check: every check that needs no server or account. Parts without files yet are skipped.
+set -euo pipefail
+
+cd "$(git rev-parse --show-toplevel)"
+
+files() { git ls-files --cached --others --exclude-standard -- "$@"; }
+
+shell=()
+while read -r f; do
+  first=$(head -c 64 "$f" | tr -d '\0')
+  [[ "$first" =~ ^#!.*(bash|sh|bats) ]] && shell+=("$f")
+done < <(files scripts stack ansible tests)
+[ "${#shell[@]}" -eq 0 ] || shellcheck "${shell[@]}"
+
+mapfile -t dockerfiles < <(files '*Dockerfile')
+[ "${#dockerfiles[@]}" -eq 0 ] || hadolint "${dockerfiles[@]}"
+
+mapfile -t workflows < <(files '.github/workflows/*.yaml')
+[ "${#workflows[@]}" -eq 0 ] || actionlint "${workflows[@]}"
+
+[ ! -f ansible/site.yml ] || ansible-lint --offline ansible
+
+if [ -d infra ]; then
+  tofu fmt -check infra
+  TF_VAR_state_passphrase=only-for-validation tofu -chdir=infra init -backend=false -input=false >/dev/null
+  TF_VAR_state_passphrase=only-for-validation tofu -chdir=infra validate
+fi
+
+scripts/check-recipients
+
+mapfile -t tests < <(files 'tests/*.bats' ':!tests/vm' ':!tests/r2-*')
+bats "${tests[@]}"

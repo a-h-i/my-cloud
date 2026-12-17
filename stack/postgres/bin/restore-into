@@ -1,0 +1,25 @@
+#!/usr/bin/env bash
+# restore-into DIR SOURCE_SERVER [TARGET_TIME]: prepare DIR so Postgres replays SOURCE_SERVER's backups on its next start.
+set -euo pipefail
+
+dir="$1" source_server="$2" target_time="${3:-}"
+
+if [ -d "$dir" ] && [ -n "$(ls -A "$dir")" ]; then
+  echo "$dir is not empty" >&2
+  exit 1
+fi
+mkdir -p "$dir"
+chmod 700 "$dir"
+
+options=(--endpoint-url "$BACKUP_ENDPOINT")
+[ -z "$target_time" ] || options+=(--target-time "$target_time")
+barman-cloud-restore "${options[@]}" "s3://$BACKUP_BUCKET" "$source_server" auto "$dir"
+
+{
+  echo "restore_command = 'BACKUP_SERVER=$source_server restore-wal \"%f\" \"%p\"'"
+  if [ -n "$target_time" ]; then
+    echo "recovery_target_time = '$target_time'"
+    echo "recovery_target_action = 'promote'"
+  fi
+} >>"$dir/postgresql.auto.conf"
+touch "$dir/recovery.signal"

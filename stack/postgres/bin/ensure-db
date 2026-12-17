@@ -1,0 +1,13 @@
+#!/usr/bin/env bash
+# ensure-db NAME: create the role and database NAME, with the password read from stdin. Safe to repeat.
+set -euo pipefail
+
+IFS= read -r PASSWORD
+export PASSWORD
+psql -U postgres -v ON_ERROR_STOP=1 -v name="$1" -q <<'SQL'
+\getenv password PASSWORD
+SELECT format('CREATE ROLE %I LOGIN', :'name') WHERE NOT EXISTS (SELECT FROM pg_roles WHERE rolname = :'name') \gexec
+ALTER ROLE :"name" PASSWORD :'password';
+SELECT format('CREATE DATABASE %I OWNER %I', :'name', :'name') WHERE NOT EXISTS (SELECT FROM pg_database WHERE datname = :'name') \gexec
+REVOKE CONNECT ON DATABASE :"name" FROM PUBLIC;
+SQL

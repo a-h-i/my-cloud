@@ -1,0 +1,6 @@
+#!/usr/bin/env bash
+# base-backup: upload a full backup of the running server. Runs as postgres.
+set -euo pipefail
+
+exec barman-backup-write-once --zstd --immediate-checkpoint --host /var/run/postgresql --user postgres \
+  --endpoint-url "$BACKUP_ENDPOINT" "s3://$BACKUP_BUCKET" "$BACKUP_SERVER"
