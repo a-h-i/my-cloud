@@ -138,3 +138,9 @@
 
 - Decision: no VM test for the release upgrade. Decided by: Ahmed.
 - Why: upgrading is Fedora's code, not ours. Our check that refuses a wrong release number is still tested.
+
+## Every password is locked (2026-12-17)
+
+- Decision: the playbook locks the password of every account, not only SSH password logins. Decided by: Ahmed.
+- Why: the server is reachable from the internet, and keys cover every login it needs.
+- Cost: the provider's web console can't log in either; when SSH breaks, its rescue mode is the way in.
