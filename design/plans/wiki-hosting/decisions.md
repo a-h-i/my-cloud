@@ -98,3 +98,9 @@
 - Effect: OpenTofu manages only DNS, and no stored token can remove a lock. The lock and lifecycle rules are recorded in the plan (Task 3 Step 1) instead of in code.
 - Replaces: an R2 admin token used by OpenTofu to create the backup buckets.
 - Names of the backup buckets (Claude's proposal): `my-cloud-backup`, `my-cloud-backup-test`. One token per bucket (Claude's proposal), so the server can't reach the state.
+
+## A check that the wiki answers (2026-12-17)
+
+- Decision: a sixth check, `wiki`, requests the wiki's public address from the server every 5 minutes. Decided by: Ahmed (Claude's proposal).
+- Why: the other checks stay green when only the wiki, Caddy or the certificate is broken.
+- All six checks are in one Healthchecks.io project and are created by OpenTofu (Claude's proposal).

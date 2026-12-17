@@ -37,7 +37,7 @@
 |---|---|
 | 1 | A new personal age key in `~/.config/sops/age/keys.txt` (done 2026-12-17) |
 | 3 | The three R2 buckets and their tokens (Task 3 Step 1), and an AWS access key limited to the `ahm3dhisham.com` zone |
-| 6 | A Healthchecks.io account and its ping key |
+| 6 | One Healthchecks.io project for all checks: its ping key in `ansible/secrets.sops.yaml` as `healthchecks_ping_key`, its read-write API key in `secrets/admin.sops.env` as `HEALTHCHECKSIO_API_KEY` |
 | 8 | The Renovate GitHub App from autark8s installed on `my-cloud`, and its private key |
 | 9 | The OVH VPS-1 ordered with Fedora 44 and an SSH key |
 
@@ -190,7 +190,7 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 
 **Interfaces:**
 - Produces: `with-ping SLUG COMMAND...`: runs the command, pings `https://hc-ping.com/$PING_KEY/SLUG` on success or `SLUG/fail` with the last output lines, and returns the command's status. A failed ping never changes that status.
-- Healthchecks, created by hand with these values:
+- Healthchecks, all in one project, created by OpenTofu with the `kristofferahl/healthchecksio` provider and these values:
 
 | Slug | Runs | Grace | Fails when |
 |---|---|---|---|
@@ -199,11 +199,13 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 | `restore-check` | Sunday 04:30 UTC | 3 h | see Step 3 |
 | `os` | daily 12:00 UTC | 2 h | the last `dnf5-automatic` run failed, or `SUPPORT_END` in `/etc/os-release` is under 60 days away |
 | `apply` | every run of Task 7 | 2 h | the playbook fails |
+| `wiki` | every 5 min | 10 min | `https://wiki.ahm3dhisham.com/_ready`, through Caddy and with certificate checks, does not return 200 |
 
 - [ ] **Step 1: Write the failing tests.** `with-ping.bats`, with a stub `curl`: success pings the slug; failure pings `/fail` and returns the command's status; an unreachable service keeps status 0. `jobs.bats`:
   - `a blocked bucket fails the archiving check within 10 minutes while the wiki still answers`
   - `the restore check passes on good backups and leaves no container or files behind`
   - `the restore check fails when the newest data is over 15 minutes old`
+  - `the wiki check fails while the wiki is stopped and passes once it is back`
   - `the os check fails 59 days before support ends and passes at 61`
 - [ ] **Step 2:** Run both files. Expected: failures.
 - [ ] **Step 3:** Implement. `check-archiving` also writes the current time to a one-row table in a database named `ops`. `restore-check` restores the newest backup into a throwaway container with archiving off, then requires every database in `apps` to exist, `wiki.pages` in the `wiki` database to be readable, and the time in `ops` to be under 15 minutes old.
@@ -256,7 +258,7 @@ A merge waits for the Renovate run after the checks pass, so a wiki release reac
 - [ ] **Step 3:** Set in the admin area, and record in `wiki-settings.md`: Trust X-Forwarded-* on; self-registration off; guests group without read access; 2FA required on every group; API, personal tokens and MCP on, with the asset and destructive MCP tools off; a normal account for daily and AI use.
 - [ ] **Step 4:** Check signed out: the home page shows only the login, a known page's URL and `/_mcp` without a token reveal nothing. Check that an account without 2FA is stopped at setup.
 - [ ] **Step 5:** Connect Claude Code with `claude mcp add --transport http wiki https://wiki.ahm3dhisham.com/_mcp` and a token limited to MCP and page read/write, and claude.ai as a custom connector. From each: find, create and update a page.
-- [ ] **Step 6:** Run every job once by hand. Expected: all five Healthchecks green. Commit: `docs: add the bootstrap and wiki settings runbooks`.
+- [ ] **Step 6:** Run every job once by hand. Expected: all six Healthchecks green. Commit: `docs: add the bootstrap and wiki settings runbooks`.
 
 ### Task 10: Rebuild drill and acceptance
 

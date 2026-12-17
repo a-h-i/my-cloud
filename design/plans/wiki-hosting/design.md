@@ -139,7 +139,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 
 ### Alerts
 
-An external heartbeat service (Healthchecks.io free tier) emails Ahmed when an expected ping does not arrive **(Claude's call)**. Pings: log archiving healthy (every few minutes), daily backup, weekly restore check, successful playbook run. Disk usage is part of the first, because failed archiving makes Postgres keep its log until the disk fills.
+An external heartbeat service (Healthchecks.io free tier) emails Ahmed when an expected ping does not arrive **(Claude's call)**. Pings: log archiving healthy (every few minutes), daily backup, weekly restore check, successful playbook run, system updates, and the wiki answering over HTTPS at its public address (every 5 minutes). Disk usage is part of the first, because failed archiving makes Postgres keep its log until the disk fills.
 
 ### DNS
 
