@@ -12,6 +12,7 @@
     - backup_endpoint
     - backup_access_key_id
     - backup_secret_access_key
+    - healthchecks_ping_key
 
 - name: Look for an existing database
   ansible.builtin.stat:

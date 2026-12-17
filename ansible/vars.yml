@@ -11,3 +11,5 @@ backup_server_name: cloud-1
 
 acme_server: https://acme-v02.api.letsencrypt.org/directory
 acme_options: ""
+
+ping_url: https://hc-ping.com

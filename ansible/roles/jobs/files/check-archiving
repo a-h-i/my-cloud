@@ -1,0 +1,23 @@
+#!/usr/bin/env bash
+# my-cloud-check-archiving: fail when log files wait too long for R2 or the disk fills. Also records the time for restore checks.
+set -euo pipefail
+
+cd /srv/my-cloud/stack
+sql() { docker compose exec -T postgres psql -U postgres -v ON_ERROR_STOP=1 -qAtc "$1"; }
+status=0
+
+used=$(df --output=pcent /srv/my-cloud | tail -1 | tr -dc 0-9)
+if [ "$used" -gt 80 ]; then
+  echo "the disk is $used% full"
+  status=1
+fi
+
+waiting=$(sql "select coalesce(extract(epoch from now() - min(modification)), 0)::int from pg_ls_archive_statusdir() where name like '%.ready'")
+if [ "$waiting" -gt 180 ]; then
+  echo "a log file has waited $waiting seconds to reach the bucket"
+  status=1
+fi
+
+sql "create table if not exists heartbeat (id int primary key, at timestamptz not null);
+  insert into heartbeat values (1, now()) on conflict (id) do update set at = excluded.at" 2>/dev/null
+exit "$status"

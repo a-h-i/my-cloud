@@ -1,0 +1,10 @@
+[Unit]
+Description=my-cloud: {{ item.name }}
+
+[Timer]
+OnCalendar={{ item.calendar }} UTC
+AccuracySec=10s
+Persistent=true
+
+[Install]
+WantedBy=timers.target

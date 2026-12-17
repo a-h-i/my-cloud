@@ -1,0 +1,18 @@
+#!/usr/bin/env bash
+# my-cloud-check-os [OS_RELEASE_FILE]: fail when the last update run failed or Fedora's support ends within 60 days.
+set -euo pipefail
+
+status=0
+result=$(systemctl show dnf5-automatic.service -P Result)
+if [ "$result" != success ]; then
+  echo "the last system update failed: $result"
+  status=1
+fi
+
+support_end=$(sed -nE 's/^SUPPORT_END="?([0-9-]+)"?$/\1/p' "${1:-/etc/os-release}")
+days=$((($(date -d "$support_end" +%s) - $(date +%s)) / 86400))
+if [ "$days" -lt 60 ]; then
+  echo "support for this Fedora release ends in $days days, on $support_end; raise fedora_release"
+  status=1
+fi
+exit "$status"

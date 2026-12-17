@@ -13,22 +13,9 @@ setup_file() {
 
 teardown_file() { "$BATS_TEST_DIRNAME/down"; }
 
-vm() { vm_ssh "$@" </dev/null; }
-apply() { "$BATS_TEST_DIRNAME/apply" "$@"; }
-compose() { vm "cd /srv/my-cloud/stack && sudo docker compose ${*@Q}"; }
-sql() { compose exec -T postgres psql -U postgres -Atc "$2" "$1"; }
-
 # override LINE: add LINE to the wiki's container definition.
 override() {
   vm "sudo mkdir -p /srv/my-cloud/stack && printf 'services:\n  wiki:\n    %s\n' ${1@Q} | sudo tee /srv/my-cloud/stack/compose.override.yaml"
-}
-
-# fresh_vm: a new VM with Docker and Pebble, whose checks reach wiki.test on the VM itself.
-fresh_vm() {
-  "$BATS_TEST_DIRNAME/up"
-  vm 'sudo dnf5 -q -y install moby-engine docker-compose jq && sudo systemctl start docker'
-  vm 'echo "{\"pebble\":{\"listenAddress\":\"0.0.0.0:14000\",\"managementListenAddress\":\"0.0.0.0:15000\",\"certificate\":\"test/certs/localhost/cert.pem\",\"privateKey\":\"test/certs/localhost/key.pem\",\"httpPort\":80,\"tlsPort\":443}}" >pebble.json'
-  vm 'sudo docker run -d --restart always --name pebble --add-host wiki.test:172.17.0.1 -p 14000:14000 -e PEBBLE_VA_NOSLEEP=1 -v ./pebble.json:/pebble.json:ro,Z ghcr.io/letsencrypt/pebble:2.10.3 -config /pebble.json'
 }
 
 # fetch PATH [CURL_ARGS...]: request a page of the wiki over HTTPS from the VM.

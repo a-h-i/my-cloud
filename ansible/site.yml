@@ -20,3 +20,7 @@
     - name: Run the containers
       ansible.builtin.import_role:
         name: stack
+
+    - name: Schedule the backups and checks
+      ansible.builtin.import_role:
+        name: jobs

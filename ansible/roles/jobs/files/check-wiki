@@ -1,0 +1,10 @@
+#!/usr/bin/env bash
+# my-cloud-check-wiki: fail when the wiki does not answer for two minutes, or its certificate ends within 14 days.
+set -euo pipefail
+
+curl -fsS -o /dev/null --max-time 10 --retry 8 --retry-delay 15 --retry-max-time 120 --retry-all-errors "https://$WIKI_HOST/_ready"
+if ! openssl s_client -connect "$WIKI_HOST:443" -servername "$WIKI_HOST" </dev/null 2>/dev/null |
+  openssl x509 -noout -checkend $((14 * 24 * 3600)) >/dev/null; then
+  echo "the certificate of $WIKI_HOST ends within 14 days"
+  exit 1
+fi

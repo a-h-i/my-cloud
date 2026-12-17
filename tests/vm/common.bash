@@ -4,7 +4,8 @@
 VM_HOST="${VM_HOST:-gobag}"
 export VM_NAME=my-cloud-test
 VM_PORT=2245
-VM_STATE="$(git -C "$(dirname "${BASH_SOURCE[0]}")" rev-parse --show-toplevel)/.vm"
+VM_DIR="$(dirname "${BASH_SOURCE[0]}")"
+VM_STATE="$(git -C "$VM_DIR" rev-parse --show-toplevel)/.vm"
 
 vm_ssh() {
   ssh -i "$VM_STATE/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
@@ -30,4 +31,19 @@ virsh -q -c qemu:///session destroy "$1" 2>/dev/null
 virsh -q -c qemu:///session undefine "$1" --nvram 2>/dev/null
 rm -f "$HOME/.cache/my-cloud-vm/$1.qcow2" "$HOME/.cache/my-cloud-vm/$1.seed.iso"
 REMOTE
+}
+
+# Helpers for the tests.
+
+vm() { vm_ssh "$@" </dev/null; }
+apply() { "$VM_DIR/apply" "$@"; }
+compose() { vm "cd /srv/my-cloud/stack && sudo docker compose ${*@Q}"; }
+sql() { compose exec -T postgres psql -U postgres -Atc "$2" "$1"; }
+
+# fresh_vm: a new VM with Docker and Pebble, whose checks reach wiki.test on the VM itself.
+fresh_vm() {
+  "$VM_DIR/up"
+  vm 'sudo dnf5 -q -y install moby-engine docker-compose jq && sudo systemctl start docker'
+  vm 'echo "{\"pebble\":{\"listenAddress\":\"0.0.0.0:14000\",\"managementListenAddress\":\"0.0.0.0:15000\",\"certificate\":\"test/certs/localhost/cert.pem\",\"privateKey\":\"test/certs/localhost/key.pem\",\"httpPort\":80,\"tlsPort\":443}}" >pebble.json'
+  vm 'sudo docker run -d --restart always --name pebble --add-host wiki.test:172.17.0.1 -p 14000:14000 -p 15000:15000 -e PEBBLE_VA_NOSLEEP=1 -v ./pebble.json:/pebble.json:ro,Z ghcr.io/letsencrypt/pebble:2.10.3 -config /pebble.json'
 }

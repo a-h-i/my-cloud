@@ -56,4 +56,6 @@ wiki_admin_password: $(openssl rand -hex 16)
 acme_email: admin@wiki.test
 acme_server: https://172.17.0.1:14000/dir
 acme_options: --no-verify-ssl
+ping_url: http://127.0.0.1:9
+healthchecks_ping_key: test
 YAML
