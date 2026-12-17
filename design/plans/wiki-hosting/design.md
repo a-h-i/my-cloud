@@ -58,7 +58,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 
 ### Repository
 
-- This repository, `my-cloud`, pushed to a new private GitHub repository `a-h-i/my-cloud`. It has one empty commit and no remote today.
+- This repository, `a-h-i/my-cloud` on GitHub, public and licensed under GPL v3. Encrypted secrets and their full history are therefore public: a leaked key exposes every version it could decrypt, so the secrets themselves must then be replaced.
 - It holds the host setup, the Compose files, the backup and restore scripts, the DNS record and the runbooks.
 - All secrets are committed to this repository, encrypted with SOPS and age, in two groups:
 

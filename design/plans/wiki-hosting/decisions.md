@@ -104,3 +104,9 @@
 - Decision: a sixth check, `wiki`, requests the wiki's public address from the server every 5 minutes. Decided by: Ahmed (Claude's proposal).
 - Why: the other checks stay green when only the wiki, Caddy or the certificate is broken.
 - All six checks are in one Healthchecks.io project and are created by OpenTofu (Claude's proposal).
+
+## Public repository under GPL v3 (2026-12-17)
+
+- Decision: the repository becomes public, licensed under GPL v3. Decided by: Ahmed.
+- Replaces: the private repository decided on 2026-12-16.
+- Cost (raised by Claude): the encrypted secrets can be copied and kept by anyone, so a leaked age key means replacing every secret it could read.
