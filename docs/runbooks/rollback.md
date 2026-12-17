@@ -17,12 +17,12 @@ On the server:
    sudo ls -l /srv/my-cloud/dumps
    ```
 
-3. Put it back, with its name in the first line:
+3. Put it back, with its name in the first line. Without `</dev/null`, the commands would swallow the lines pasted after them:
 
    ```sh
    dump=/srv/my-cloud/dumps/wiki-3.9.0-20261217T050000Z.dump
-   sudo docker compose exec -T postgres dropdb -U postgres --force wiki
-   sudo docker compose exec -T postgres createdb -U postgres -O wiki wiki
+   sudo docker compose exec -T postgres dropdb -U postgres --force wiki </dev/null
+   sudo docker compose exec -T postgres createdb -U postgres -O wiki wiki </dev/null
    sudo cat "$dump" | sudo docker compose exec -T postgres pg_restore -U postgres -d wiki --exit-on-error
    ```
 
