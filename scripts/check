@@ -21,6 +21,12 @@ mapfile -t workflows < <(files '.github/workflows/*.yaml')
 
 [ ! -f ansible/site.yml ] || ansible-lint --offline ansible
 
+if [ -d infra ]; then
+  tofu fmt -check infra
+  TF_VAR_state_passphrase=only-for-validation tofu -chdir=infra init -backend=false -input=false >/dev/null
+  TF_VAR_state_passphrase=only-for-validation tofu -chdir=infra validate
+fi
+
 scripts/check-recipients
 
 mapfile -t tests < <(files 'tests/*.bats' ':!tests/vm' ':!tests/r2-*')
