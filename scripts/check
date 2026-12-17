@@ -19,7 +19,7 @@ mapfile -t dockerfiles < <(files '*Dockerfile')
 mapfile -t workflows < <(files '.github/workflows/*.yaml')
 [ "${#workflows[@]}" -eq 0 ] || actionlint "${workflows[@]}"
 
-[ ! -f ansible/site.yml ] || ansible-lint --offline ansible
+(cd ansible && ansible-lint)
 
 if [ -d infra ]; then
   tofu fmt -check infra

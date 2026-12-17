@@ -1,0 +1,8 @@
+- name: Set up the server this runs on
+  hosts: all
+  become: true
+  force_handlers: true
+  vars_files:
+    - vars.yml
+  roles:
+    - base

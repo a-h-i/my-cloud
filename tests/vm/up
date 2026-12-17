@@ -1,0 +1,41 @@
+#!/usr/bin/env bash
+# up [RELEASE]: replace the test VM with a fresh Fedora Cloud one.
+set -euo pipefail
+
+# shellcheck source=tests/vm/common.bash
+. "$(dirname "$0")/common.bash"
+release="${1:-45}"
+
+vm_delete
+mkdir -p "$VM_STATE"
+[ -f "$VM_STATE/key" ] || ssh-keygen -q -t ed25519 -N '' -C my-cloud-test -f "$VM_STATE/key"
+
+ssh "$VM_HOST" bash -s -- "$release" "$VM_NAME" "$VM_PORT" "'$(cat "$VM_STATE/key.pub")'" <<'REMOTE'
+set -euo pipefail
+release="$1" name="$2" port="$3" key="$4"
+dir="$HOME/.cache/my-cloud-vm"
+mkdir -p "$dir"
+cd "$dir"
+
+url="https://dl.fedoraproject.org/pub/fedora/linux/releases/$release/Cloud/x86_64/images"
+image=$(curl -fsSL "$url/" | grep -oE 'Fedora-Cloud-Base-Generic-[0-9.-]+x86_64\.qcow2' | head -1)
+if [ ! -f "$image" ]; then
+  checksum=$(curl -fsSL "$url/" | grep -oE 'Fedora-Cloud-[0-9.-]+x86_64-CHECKSUM' | head -1)
+  curl -fsSL -o "$image.part" "$url/$image"
+  sum=$(curl -fsSL "$url/$checksum" | sed -nE "s/^SHA256 \($image\) = ([0-9a-f]+)$/\1/p")
+  echo "$sum  $image.part" | sha256sum -c --quiet
+  mv "$image.part" "$image"
+fi
+
+qemu-img create -q -f qcow2 -b "$dir/$image" -F qcow2 "$name.qcow2" 40G
+seed=$(mktemp -d)
+printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$key" >"$seed/user-data"
+printf 'instance-id: %s\nlocal-hostname: %s\n' "$name" "$name" >"$seed/meta-data"
+xorriso -as genisoimage -quiet -o "$name.seed.iso" -V cidata -J -r "$seed" 2>/dev/null
+rm -r "$seed"
+virt-install --quiet --connect qemu:///session --name "$name" --memory 4096 --vcpus 2 --cpu host-passthrough \
+  --osinfo detect=on,require=off,name=linux2022 --import --disk "path=$dir/$name.qcow2,bus=virtio" \
+  --network "passt,portForward=127.0.0.1:$port:22" --disk "path=$dir/$name.seed.iso,device=cdrom" \
+  --graphics none --noautoconsole
+REMOTE
+vm_wait

@@ -1,0 +1,7 @@
+#!/usr/bin/env bash
+# ssh [COMMAND...]: run a command in the test VM, or open a shell.
+set -euo pipefail
+
+# shellcheck source=tests/vm/common.bash
+. "$(dirname "$0")/common.bash"
+vm_ssh "$@"

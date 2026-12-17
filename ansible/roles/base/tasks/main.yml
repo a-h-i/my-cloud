@@ -1,0 +1,102 @@
+- name: Move to the wanted Fedora release
+  ansible.builtin.import_tasks: release.yml
+
+- name: Install packages
+  ansible.builtin.dnf5:
+    name:
+      - age
+      - ansible
+      - dnf5-plugin-automatic
+      - docker-buildx
+      - docker-compose
+      - firewalld
+      - git-core
+      - moby-engine
+      - python3-firewall
+
+- name: Install sops
+  ansible.builtin.get_url:
+    url: https://github.com/getsops/sops/releases/download/v{{ sops_version }}/sops-v{{ sops_version }}.linux.amd64
+    checksum: "{{ sops_checksum }}"
+    dest: /usr/local/bin/sops
+    mode: "0755"
+
+- name: Allow SSH logins with keys only
+  ansible.builtin.copy:
+    src: sshd.conf
+    dest: /etc/ssh/sshd_config.d/00-my-cloud.conf
+    mode: "0600"
+    validate: sshd -t -f %s
+  notify: Reload sshd
+
+- name: Start the firewall
+  ansible.builtin.systemd_service:
+    name: firewalld
+    enabled: true
+    state: started
+
+- name: Open SSH, HTTP and HTTPS
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: enabled
+  loop: [ssh, http, https]
+  # firewalld counts as started shortly before it accepts commands.
+  register: base_firewall
+  until: base_firewall is succeeded
+  retries: 5
+  delay: 2
+
+- name: Close services Fedora opens by default
+  ansible.posix.firewalld:
+    service: "{{ item }}"
+    permanent: true
+    immediate: true
+    state: disabled
+  loop: [cockpit, dhcpv6-client, mdns]
+
+- name: Install updates and reboot when needed
+  ansible.builtin.copy:
+    src: automatic.conf
+    dest: /etc/dnf/automatic.conf
+    mode: "0644"
+
+- name: Create the update timer's override folder
+  ansible.builtin.file:
+    path: /etc/systemd/system/dnf5-automatic.timer.d
+    state: directory
+    mode: "0755"
+
+- name: Run updates at 03:00 UTC
+  ansible.builtin.copy:
+    src: automatic-timer.conf
+    dest: /etc/systemd/system/dnf5-automatic.timer.d/my-cloud.conf
+    mode: "0644"
+  notify: Restart the update timer
+
+- name: Start the update timer
+  ansible.builtin.systemd_service:
+    name: dnf5-automatic.timer
+    enabled: true
+    state: started
+    daemon_reload: true
+
+- name: Create Docker's configuration folder
+  ansible.builtin.file:
+    path: /etc/docker
+    state: directory
+    mode: "0755"
+
+- name: Cap container logs
+  ansible.builtin.copy:
+    src: daemon.json
+    dest: /etc/docker/daemon.json
+    mode: "0644"
+  notify: Restart Docker
+
+- name: Start Docker
+  ansible.builtin.systemd_service:
+    name: docker
+    enabled: true
+    state: started
