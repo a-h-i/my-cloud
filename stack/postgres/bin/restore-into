@@ -17,9 +17,8 @@ barman-cloud-restore "${options[@]}" "s3://$BACKUP_BUCKET" "$source_server" auto
 
 {
   echo "restore_command = 'BACKUP_SERVER=$source_server restore-wal \"%f\" \"%p\"'"
-  if [ -n "$target_time" ]; then
-    echo "recovery_target_time = '$target_time'"
-    echo "recovery_target_action = 'promote'"
-  fi
+  # Written even when empty, because the backup may hold the time of an earlier restore.
+  echo "recovery_target_time = '$target_time'"
+  echo "recovery_target_action = 'promote'"
 } >>"$dir/postgresql.auto.conf"
 touch "$dir/recovery.signal"
