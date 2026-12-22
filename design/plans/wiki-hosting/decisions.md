@@ -157,3 +157,9 @@
 - Decision: the server is managed as `root`, with keys only. Decided by: Ahmed.
 - Why: it is the account Hetzner's images come with, and a user with `sudo` and no password would be no safer.
 - Replaces: root logins off, with a `fedora` user.
+
+## Two-factor login is optional (2026-12-22)
+
+- Decision: the wiki doesn't require two-factor login. Decided by: Ahmed.
+- Replaces: 2FA required for every group, in the approved design.
+- Cost (raised by Claude): an account without it is protected by its password alone, on a public login page.
