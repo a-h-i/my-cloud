@@ -50,7 +50,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 - OpenTofu for DNS, with encrypted state in R2. The R2 buckets, their locks and their tokens are made in the Cloudflare dashboard.
 - Files go to Postgres or to object storage. No restic until an app needs it.
 - All secrets are in this repository, encrypted with SOPS.
-- Login and 2FA required, no anonymous reading, updates applied automatically.
+- Login required, no anonymous reading, updates applied automatically.
 - The server pulls its configuration from this repository with `ansible-pull`.
 - A new repository for this.
 
@@ -113,7 +113,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 
 ### Wiki access
 
-- Local accounts with self-registration off. 2FA is enforced at group level. The guests group has no read permission.
+- Local accounts with self-registration off. 2FA is optional. The guests group has no read permission.
 - "Trust X-Forwarded-* Proxy Headers" is on, since nginx sits in front.
 - MCP is enabled, with its move, delete and upload tools left off (the default).
 - Claude Code uses a personal access token limited to the MCP scope and page read/write. claude.ai uses the built-in OAuth.
@@ -167,7 +167,7 @@ n8n fits 1 with its binary data mode set to `database`. Its encryption key goes 
 ## Done when
 
 1. The wiki is served over HTTPS, and a signed-out visitor sees only the login page.
-2. An account without 2FA cannot use the wiki.
+2. Dropped: 2FA is optional.
 3. Claude Code and claude.ai each find, create and update a page.
 4. A page edited, then followed by the loss of the server two minutes later, is present after a restore.
 5. The server's R2 token fails to delete, overwrite or unlock a backup, and a restore to an earlier time works after that token has added a false newer backup.

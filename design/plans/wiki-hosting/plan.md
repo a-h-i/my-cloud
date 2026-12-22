@@ -259,8 +259,8 @@ A merge waits for the Renovate run after the checks pass, so a wiki release reac
 
 - [ ] **Step 1:** Set `server_ipv4`, run `tofu apply`. Expected: one record created. `dig +short wiki.ahm3dhisham.com` returns the address.
 - [ ] **Step 2:** Run `scripts/bootstrap HOST -e database_init=fresh`. Expected: the server upgrades from 44 to 45 first, then `https://wiki.ahm3dhisham.com/_ready` returns 200 with a valid certificate.
-- [ ] **Step 3:** Set in the admin area, and record in `wiki-settings.md`: Trust X-Forwarded-* on; self-registration off; guests group without read access; 2FA required on every group; API, personal tokens and MCP on, with the asset and destructive MCP tools off; a normal account for daily and AI use.
-- [ ] **Step 4:** Check signed out: the home page shows only the login, a known page's URL and `/_mcp` without a token reveal nothing. Check that an account without 2FA is stopped at setup.
+- [ ] **Step 3:** Set in the admin area, and record in `wiki-settings.md`: Trust X-Forwarded-* on; self-registration off; guests group without read access; API, personal tokens and MCP on, with the asset and destructive MCP tools off; a normal account for daily and AI use.
+- [ ] **Step 4:** Check signed out: the home page shows only the login, a known page's URL and `/_mcp` without a token reveal nothing.
 - [ ] **Step 5:** Connect Claude Code with `claude mcp add --transport http wiki https://wiki.ahm3dhisham.com/_mcp` and a token limited to MCP and page read/write, and claude.ai as a custom connector. From each: find, create and update a page.
 - [ ] **Step 6:** Run every job once by hand. Expected: all six Healthchecks green. Commit: `docs: add the bootstrap and wiki settings runbooks`.
 
