@@ -23,6 +23,11 @@
     dest: /usr/local/bin/sops
     mode: "0755"
 
+- name: Enforce SELinux
+  ansible.posix.selinux:
+    policy: targeted
+    state: enforcing
+
 - name: Allow SSH logins with keys only
   ansible.builtin.copy:
     src: sshd.conf

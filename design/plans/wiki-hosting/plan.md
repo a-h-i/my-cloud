@@ -39,7 +39,7 @@
 | 3 | The three R2 buckets and their tokens (Task 3 Step 1), and an AWS access key limited to the `ahm3dhisham.com` zone |
 | 6 | One Healthchecks.io project for all checks: its ping key in `ansible/secrets.sops.yaml` as `healthchecks_ping_key`, its read-write API key in `secrets/admin.sops.env` as `HEALTHCHECKSIO_API_KEY` |
 | 8 | The Renovate GitHub App from autark8s installed on `my-cloud`, and its private key |
-| 9 | The OVH VPS-1 ordered with Fedora 44 and an SSH key |
+| 9 | The Hetzner Cloud server ordered with Fedora 45, a public IPv4 address and an SSH key |
 
 ## Files
 
@@ -147,7 +147,7 @@ This is the gate from the design. If Steps 4 to 6 can't be made to pass with Bar
 
 - [ ] **Step 1: Write the failing tests** in `tests/vm/base.bats`:
   - `a second run changes nothing`: the recap says `changed=0`
-  - `password and root logins are off`: `sshd -T` shows `passwordauthentication no` and `permitrootlogin no`
+  - `password logins are off, and root logs in with a key only`: `sshd -T` shows `passwordauthentication no`, and root can log in with its key
   - `updates install and reboot when needed`: `/etc/dnf/automatic.conf` has `apply_updates = yes` and `reboot = when-needed`, and `dnf5-automatic.timer` is enabled
   - `SELinux is enforcing`
   - `only ssh, http and https are open in firewalld`

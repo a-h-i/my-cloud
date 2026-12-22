@@ -4,10 +4,10 @@ For the first server. To replace a lost one, follow [rebuild](rebuild.md) instea
 
 You need this repository with the admin secrets, `mise install` done, and a fresh x86_64 server running the Fedora release in `ansible/vars.yml` (`fedora_release`) or the one before it.
 
-1. Install the server with your SSH public key, so that no password is ever needed. Check that both of these work without a password:
+1. Order the server with a public IPv4 address (GitHub has no IPv6) and your SSH public key, so that no password is ever needed. Check that this works:
 
    ```sh
-   ssh -o PasswordAuthentication=no fedora@ADDRESS sudo -n true && echo ok
+   ssh -o PasswordAuthentication=no root@ADDRESS true && echo ok
    ```
 
 2. Set `server_ipv4` in `infra/production.auto.tfvars` to its address and create the DNS record. Check the plan before saying yes:
@@ -23,7 +23,7 @@ You need this repository with the admin secrets, `mise install` done, and a fres
 4. Set up the server. This applies `main` from GitHub, not your local files, so merge first:
 
    ```sh
-   mise exec -- sops exec-env secrets/admin.sops.env 'scripts/bootstrap fedora@ADDRESS -e database_init=fresh'
+   mise exec -- sops exec-env secrets/admin.sops.env 'scripts/bootstrap root@ADDRESS -e database_init=fresh'
    ```
 
    On an older Fedora release it upgrades and reboots first, which takes a while, and then continues by itself.

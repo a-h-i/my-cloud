@@ -29,7 +29,7 @@ fi
 
 qemu-img create -q -f qcow2 -b "$dir/$image" -F qcow2 "$name.qcow2" 40G
 seed=$(mktemp -d)
-printf '#cloud-config\nssh_authorized_keys:\n  - %s\n' "$key" >"$seed/user-data"
+printf '#cloud-config\ndisable_root: false\nssh_authorized_keys:\n  - %s\n' "$key" >"$seed/user-data"
 printf 'instance-id: %s\nlocal-hostname: %s\n' "$name" "$name" >"$seed/meta-data"
 xorriso -as genisoimage -quiet -o "$name.seed.iso" -V cidata -J -r "$seed" 2>/dev/null
 rm -r "$seed"

@@ -21,7 +21,7 @@ exec $(command -v ssh) -i "$VM_STATE/key" -o IdentitiesOnly=yes -o StrictHostKey
 STUB
   chmod +x "$BATS_FILE_TMPDIR/bin/ssh"
   PATH="$BATS_FILE_TMPDIR/bin:$PATH" REPOSITORY=/srv/origin SERVER_AGE_KEY=unused \
-    "$VM_DIR/../../scripts/bootstrap" fedora@127.0.0.1 -e @/etc/my-cloud/test.yaml -e database_init=fresh
+    "$VM_DIR/../../scripts/bootstrap" root@127.0.0.1 -e @/etc/my-cloud/test.yaml -e database_init=fresh
 }
 
 teardown_file() { "$BATS_TEST_DIRNAME/down"; }

@@ -9,7 +9,7 @@ VM_STATE="$(git -C "$VM_DIR" rev-parse --show-toplevel)/.vm"
 
 vm_ssh() {
   ssh -i "$VM_STATE/key" -o IdentitiesOnly=yes -o StrictHostKeyChecking=no -o UserKnownHostsFile=/dev/null \
-    -o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout=5 -J "$VM_HOST" -p "$VM_PORT" fedora@127.0.0.1 "$@"
+    -o LogLevel=ERROR -o BatchMode=yes -o ConnectTimeout=5 -J "$VM_HOST" -p "$VM_PORT" -l "${VM_USER:-fedora}" 127.0.0.1 "$@"
 }
 
 # vm_wait [OLD_BOOT_ID]: wait until the VM answers, and has rebooted when OLD_BOOT_ID is given.

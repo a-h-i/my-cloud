@@ -14,7 +14,7 @@ First delete the old server, or reinstall it, in the provider's console. If it c
 
    ```sh
    mise exec -- sops exec-env secrets/admin.sops.env \
-     'scripts/bootstrap fedora@ADDRESS -e database_init=restore -e restore_from=cloud-1'
+     'scripts/bootstrap root@ADDRESS -e database_init=restore -e restore_from=cloud-1'
    ```
 
 5. Check the newest pages, and that all checks in Healthchecks.io turn green.
@@ -32,5 +32,5 @@ The thief could not delete or change backups from the last 14 days, but could ad
 
    ```sh
    mise exec -- sops exec-env secrets/admin.sops.env \
-     'scripts/bootstrap fedora@ADDRESS -e database_init=restore -e restore_from=cloud-1 -e "restore_time=\"2026-12-16 09:00:00+00:00\""'
+     'scripts/bootstrap root@ADDRESS -e database_init=restore -e restore_from=cloud-1 -e "restore_time=\"2026-12-16 09:00:00+00:00\""'
    ```

@@ -10,6 +10,8 @@ setup_file() {
   "$BATS_TEST_DIRNAME/up"
   # shellcheck disable=SC2016
   vm 'for user in root fedora; do echo "$user:a-password" | sudo chpasswd; done'
+  # Hetzner's image starts permissive.
+  vm "sudo sed -i 's/^SELINUX=.*/SELINUX=permissive/' /etc/selinux/config && sudo setenforce 0"
   # Without a database the playbook stops after the base setup.
   "$BATS_TEST_DIRNAME/apply" || true
 }
@@ -33,11 +35,12 @@ teardown_file() { "$BATS_TEST_DIRNAME/down"; }
   [[ "$output" == *"changed=0 "* ]]
 }
 
-@test "password and root logins are off" {
+@test "password logins are off, and root logs in with a key only" {
   run vm sudo sshd -T
   [[ "${output,,}" == *"passwordauthentication no"* ]]
   [[ "${output,,}" == *"kbdinteractiveauthentication no"* ]]
-  [[ "${output,,}" == *"permitrootlogin no"* ]]
+  [[ "${output,,}" =~ permitrootlogin\ (prohibit|without)-password ]]
+  [ "$(VM_USER=root vm id -un)" = root ]
 }
 
 @test "no account has a usable password, and sudo still works" {
@@ -57,6 +60,7 @@ teardown_file() { "$BATS_TEST_DIRNAME/down"; }
 
 @test "SELinux is enforcing, for containers too" {
   [ "$(vm getenforce)" = Enforcing ]
+  vm grep -qx SELINUX=enforcing /etc/selinux/config
   run vm sudo docker info -f '{{.SecurityOptions}}'
   [[ "$output" == *"name=selinux"* ]]
 }
