@@ -144,3 +144,16 @@
 - Decision: the playbook locks the password of every account, not only SSH password logins. Decided by: Ahmed.
 - Why: the server is reachable from the internet, and keys cover every login it needs.
 - Cost: the provider's web console can't log in either; when SSH breaks, its rescue mode is the way in.
+
+## Hetzner Cloud instead of OVH (2026-12-22)
+
+- Decision: the server is a Hetzner Cloud server with Fedora 45. Decided by: Ahmed.
+- Why: OVH cancelled the order and has no stock. Hetzner has a Fedora 45 image, so the first run needs no release upgrade.
+- Cost: Hetzner's cheapest plans are often sold out; the CPX22, with the same CPU and memory, is 16.49 euros a month.
+- It keeps a public IPv4 address (Claude's proposal): `github.com` and `ghcr.io` have no IPv6.
+
+## Root logs in over SSH with a key (2026-12-22)
+
+- Decision: the server is managed as `root`, with keys only. Decided by: Ahmed.
+- Why: it is the account Hetzner's images come with, and a user with `sudo` and no password would be no safer.
+- Replaces: root logins off, with a `fedora` user.

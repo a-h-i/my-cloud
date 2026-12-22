@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # bootstrap USER@HOST [ANSIBLE_ARGS...]: set up a new Fedora server that then keeps itself up to date from main.
-# Run with: mise exec -- sops exec-env secrets/admin.sops.env 'scripts/bootstrap fedora@HOST -e database_init=fresh'
+# Run with: mise exec -- sops exec-env secrets/admin.sops.env 'scripts/bootstrap root@HOST -e database_init=fresh'
 set -euo pipefail
 
 host="$1"

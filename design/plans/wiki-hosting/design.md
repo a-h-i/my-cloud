@@ -44,7 +44,7 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 ## Decided
 
 - Fedora, with automatic updates and reboots.
-- Docker Compose on one VPS: OVH VPS-1, 2 vCPU, 4 GB RAM, 40 GB disk. Resize when memory runs short.
+- Docker Compose on one VPS: Hetzner Cloud, 2 vCPU, 4 GB RAM, at least 40 GB disk, with a public IPv4 address. Resize when memory runs short.
 - One PostgreSQL shared by all apps.
 - Barman cloud scripts to a Cloudflare R2 bucket in the EU jurisdiction, with a 14-day bucket lock.
 - OpenTofu for DNS, with encrypted state in R2. The R2 buckets, their locks and their tokens are made in the Cloudflare dashboard.
@@ -75,8 +75,8 @@ GitOps tool: `ansible-pull`, which covers the whole server with one tool. Reject
 
 ### Server
 
-- Ordered by hand in an EU location. Runs Fedora 45, supported until 2027-12-08. OVH's newest image is 44, so the first setup run upgrades it before any data exists. SELinux stays enforcing.
-- SSH with keys only. Open ports: 22, 80, 443. Docker bypasses host firewall rules for published ports, so only the reverse proxy publishes any.
+- Ordered by hand in an EU location. Runs Fedora 45, supported until 2027-12-08. Hetzner has a Fedora 45 image, so the first setup run needs no upgrade. SELinux is set to enforcing; Hetzner's image starts permissive.
+- SSH as root, with keys only. Open ports: 22, 80, 443. Docker bypasses host firewall rules for published ports, so only the reverse proxy publishes any.
 - All package updates install every night with `dnf5-automatic`, and the server reboots itself when an update needs it. Every container comes back on its own after a reboot.
 - Those updates never move to the next Fedora release, and each release gets updates for about 13 months. The release number is therefore set in Git: merging a higher number makes the server upgrade itself and reboot. Renovate proposes it, Ahmed merges it, and an alert starts 60 days before support ends.
 
